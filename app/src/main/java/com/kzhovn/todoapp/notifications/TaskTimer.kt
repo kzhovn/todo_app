@@ -15,6 +15,8 @@ import androidx.core.app.NotificationCompat
 import com.kzhovn.todoapp.R
 import com.kzhovn.todoapp.TodoApp
 import com.kzhovn.todoapp.data.Task
+import com.kzhovn.todoapp.data.TaskType
+import com.kzhovn.todoapp.focus.FocusActivity
 import com.kzhovn.todoapp.repository.TaskRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,7 @@ import kotlinx.coroutines.launch
 // countdown; its "Now" notification draws it (PinnedTask). This keeps the phone's side: `state` for the
 // play buttons, an exact alarm at the end, and the "Time's up" alert.
 object TaskTimer {
-    data class State(val taskId: Long, val title: String, val endsAt: Long?, val remainingMillis: Long) {
+    data class State(val taskId: Long, val title: String, val endsAt: Long?, val remainingMillis: Long, val isFocusTimer: Boolean = false) {
         val isPaused get() = endsAt == null
         fun remaining(now: Long) = endsAt?.let { it - now } ?: remainingMillis
     }
@@ -64,7 +66,7 @@ object TaskTimer {
             val endsAt = t.timerEndsAt
             val remaining = t.timerRemaining
             when {
-                endsAt != null -> State(t.id, t.title, endsAt, 0L)
+                endsAt != null -> State(t.id, t.title, endsAt, 0L, isFocusTimer = t.type == TaskType.TIMER)
                 remaining != null -> State(t.id, t.title, null, remaining)
                 else -> null
             }
@@ -84,6 +86,17 @@ object TaskTimer {
 
     private fun timeUp(context: Context, s: State) {
         ensureChannel(context)
+        // A focus timer isn't done or not: on to what's next, on the focus screen.
+        if (s.isFocusTimer) return manager(context).notify(NOTIFICATION_ID, NotificationCompat.Builder(context, DONE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("${Labels.TIMES_UP}: ${s.title}")
+            .setContentText(Labels.FOCUS_NEXT_OR_FINISH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 12, Intent(context, FocusActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build())
         val ask = PendingIntent.getActivity(
             context, 10,
             Intent(context, TimerDoneActivity::class.java).putExtra(TimerDoneActivity.EXTRA_TASK_ID, s.taskId).putExtra(TimerDoneActivity.EXTRA_TITLE, s.title),

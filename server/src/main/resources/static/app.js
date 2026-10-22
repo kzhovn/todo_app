@@ -358,6 +358,9 @@
       bar.innerHTML = `<span>How much more time?</span>` +
         [5, 10, 15, 30, 60].map((m) => `<button data-timer="add" data-minutes="${m}">+${m < 60 ? m + "m" : "1h"}</button>`).join("") +
         `<input type="number" min="1" placeholder="min" class="timer-custom"><button data-timer="add">Start</button>`;
+    } else if (over(t) && t.focusTimer) {
+      // A focus timer isn't done or not: the focus screen asks what's next.
+      bar.innerHTML = `<span>Time's up: <b>${esc(t.title)}</b></span>`;
     } else if (over(t)) {
       bar.innerHTML = `<span>Time's up: <b>${esc(t.title)}</b>. Is it done?</span><button data-timer="done" class="primary">Done</button><button data-timer="more">Not yet</button>`;
     } else {
@@ -372,6 +375,7 @@
     if (alerted === t.endsAt) return;
     alerted = t.endsAt;
     renderTimer();
+    if (t.focusTimer) htmx.trigger(document.body, "refresh"); // the focus screen moves on to "Next or finish?"
     if (leftOf(t) < -60000) return;
     try { if (window.Notification?.permission === "granted") new Notification("Time's up", { body: t.title }); } catch {}
     try {

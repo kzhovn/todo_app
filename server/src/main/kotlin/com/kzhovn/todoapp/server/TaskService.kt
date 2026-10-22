@@ -65,6 +65,8 @@ import com.kzhovn.todoapp.repository.planAddItems
 import com.kzhovn.todoapp.repository.planComplete
 import com.kzhovn.todoapp.repository.planPromoteChildren
 import com.kzhovn.todoapp.repository.planPurgeExpired
+import com.kzhovn.todoapp.repository.planFocusTimer
+import com.kzhovn.todoapp.repository.readFocusTimer
 import com.kzhovn.todoapp.repository.planUncheckAll
 import com.kzhovn.todoapp.repository.planCreate
 import com.kzhovn.todoapp.repository.planQuickAddWrite
@@ -309,6 +311,13 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
     fun resumeTimer() = current { CurrentTask.resumeTimer(it, clock()) }
     fun addTime(minutes: Int) = current { CurrentTask.addTime(it, minutes, clock()) }
     fun focus(id: Long) = current { CurrentTask.focus(it, id, clock()) }
+
+    // Focus on a timer typed as readFocusTimer reads it ("Break 5m"); false if it has no length.
+    fun focusTimer(text: String): Boolean {
+        val (title, minutes) = readFocusTimer(text) { planQuickAdd(it) } ?: return false
+        apply(planFocusTimer(everything(), title, minutes, clock()))
+        return true
+    }
 
     // A timed task's play button: its own length.
     fun startTimer(id: Long) { get(id)?.durationMinutes?.let { startTimer(id, it) } }

@@ -1,6 +1,7 @@
 package com.kzhovn.todoapp.notifications
 
 import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.CurrentTask
 import com.kzhovn.todoapp.data.countdown
 import com.kzhovn.todoapp.focus.FocusActivity
 import android.app.NotificationChannel
@@ -117,9 +118,10 @@ object PinnedTask {
             .addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
             // In a focus session, it opens the focus screen (every device is in it).
             .setContentIntent(if (focusing) session else open)
-        if (task.isComplete) {
-            // A focus session whose task is done: every device asks what's next.
-            return manager.notify(NOTIFICATION_ID, builder.setContentTitle("Done: ${task.title}").setContentText(Labels.FOCUS_NEXT_OR_FINISH).build())
+        if (CurrentTask.sessionOver(task, System.currentTimeMillis())) {
+            // A focus session whose task is done (or whose timer ran out): every device asks what's next.
+            val title = if (task.isComplete) "Done: ${task.title}" else "${Labels.TIMES_UP}: ${task.title}"
+            return manager.notify(NOTIFICATION_ID, builder.setContentTitle(title).setContentText(Labels.FOCUS_NEXT_OR_FINISH).build())
         }
         builder.setContentTitle(task.title)
         val label = if (focusing) "Focusing" else "Now"

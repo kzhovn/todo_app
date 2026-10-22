@@ -18,6 +18,9 @@ import com.kzhovn.todoapp.data.defaultFolder
 import com.kzhovn.todoapp.data.inMode
 import com.kzhovn.todoapp.data.modeFolder
 import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.CurrentTask
+import com.kzhovn.todoapp.repository.readFocusTimer
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import android.widget.Toast
@@ -98,8 +101,10 @@ class FocusActivity : ComponentActivity() {
                 // follows it wherever it started, and closes once it's over. Its task done, every device
                 // asks what's next.
                 var session by remember { mutableStateOf<Task?>(null) }
-                val task = session?.takeUnless { it.isComplete }
-                val askNext = session?.isComplete == true
+                // Bumped when a focus timer runs out, so the screen moves on to "Next or finish?".
+                var timerEnded by remember { mutableStateOf(0) }
+                val askNext = remember(session, timerEnded) { session?.let { CurrentTask.sessionOver(it, System.currentTimeMillis()) } == true }
+                val task = session?.takeUnless { askNext }
                 var effectiveDue by remember { mutableStateOf<Long?>(null) }
                 // A checklist in focus: its items, to tick off here, under their sections (folded as the
                 // checklist's editor has them, on this phone).
@@ -113,6 +118,8 @@ class FocusActivity : ComponentActivity() {
                 var subtaskQuestion by remember { mutableStateOf<Pair<Long, CompleteQuestion>?>(null) }
                 // Adding from the "Focus on" picker: the new task is the one to focus on.
                 var addToFocus by remember { mutableStateOf(false) }
+                // "+ Timer" in the picker: what's typed is a timer to focus on, not a task.
+                var addTimer by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
 
                 // Locked (screen pinning) whenever a session runs, wherever it was started.
@@ -182,6 +189,9 @@ class FocusActivity : ComponentActivity() {
                         reload()
                         if (had && session == null) exit()
                     }
+                }
+                LaunchedEffect(session?.timerEndsAt) {
+                    session?.takeIf { it.type == TaskType.TIMER }?.timerEndsAt?.let { delay(it - System.currentTimeMillis()); timerEnded++ }
                 }
                 BackHandler(enabled = session != null) { }
 
@@ -265,6 +275,7 @@ class FocusActivity : ComponentActivity() {
                         },
                         onPick = { candidates = null; focusOn(it) },
                         onCreateNew = { adding = true; addToFocus = true },
+                        onTimer = { adding = true; addTimer = true },
                         // Nothing picked: with no session there's nothing to focus on; after a task is done,
                         // the "Next or finish?" question comes back.
                         onDismiss = { candidates = null; if (session == null) exit() }
@@ -293,12 +304,22 @@ class FocusActivity : ComponentActivity() {
                 if (adding) {
                     var text by remember { mutableStateOf("") }
                     val focusOnIt = addToFocus
-                    val close = { adding = false; addToFocus = false }
+                    val timer = addTimer
+                    val close = { adding = false; addToFocus = false; addTimer = false }
                     val add = {
                         close()
                         if (text.isNotBlank()) scope.launch {
                             val now = System.currentTimeMillis()
                             val add = repository.planQuickAdd(text, AppSettings.rolloverHour(this@FocusActivity), now)
+                            if (timer) {
+                                val (title, minutes) = readFocusTimer(text) { add }
+                                    ?: return@launch Toast.makeText(this@FocusActivity, "Give it a length: ${Labels.TIMER_HINT}", Toast.LENGTH_SHORT).show()
+                                candidates = null
+                                repository.focusTimer(title, minutes, now)
+                                PinnedTask.refresh(this@FocusActivity)
+                                reload()
+                                return@launch
+                            }
                             // Into folder mode's folder or Personal unless it names a folder, like quick add with no folder chosen.
                             val folders = repository.getFolders()
                             val home = defaultFolder(folders, AppSettings.modeFolderId(this@FocusActivity))
@@ -313,19 +334,19 @@ class FocusActivity : ComponentActivity() {
                     }
                     AlertDialog(
                         onDismissRequest = close,
-                        title = { Text(if (focusOnIt) "New task to focus on" else "Add a task") },
+                        title = { Text(if (timer) "Timer to focus on" else if (focusOnIt) "New task to focus on" else "Add a task") },
                         text = {
                             OutlinedTextField(
                                 value = text,
                                 onValueChange = { text = it },
-                                placeholder = { Text(Labels.TITLE) },
+                                placeholder = { Text(if (timer) Labels.TIMER_HINT else Labels.TITLE) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { add() }),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         },
-                        confirmButton = { Button(onClick = add, enabled = text.isNotBlank()) { Text(if (focusOnIt) Labels.FOCUS else "Add") } },
+                        confirmButton = { Button(onClick = add, enabled = text.isNotBlank()) { Text(if (timer) "Start" else if (focusOnIt) Labels.FOCUS else "Add") } },
                         dismissButton = { TextButton(onClick = close) { Text(Labels.CANCEL) } }
                     )
                 }

@@ -89,7 +89,7 @@ fun trayState(service: TaskService, list: String?): TrayState {
     }
     fun question(t: Task) = completeQuestion(t, openDescendants(t.id, all).size)
     val pinned = pinnedTask(all)?.let { PinnedRow(it.id, it.title, it.timerEndsAt, it.timerRemaining, it.durationMinutes, it.durationMinutes?.let(::formatDuration), question(it)) }
-    val focus = CurrentTask.focusSession(all)?.let { FocusRow(it.id, it.title, it.isComplete, it.notes?.takeIf { n -> n.isNotBlank() }?.lines()?.take(4)?.joinToString("\n")?.take(300), question(it)) }
+    val focus = CurrentTask.focusSession(all)?.let { FocusRow(it.id, it.title, CurrentTask.sessionOver(it, service.now()),it.notes?.takeIf { n -> n.isNotBlank() }?.lines()?.take(4)?.joinToString("\n")?.take(300), question(it)) }
     // The quick add and mode pickers only come with a list.
     val withList = list in LISTS
     // No projects yet: the top bar's flat list would show them as folders.

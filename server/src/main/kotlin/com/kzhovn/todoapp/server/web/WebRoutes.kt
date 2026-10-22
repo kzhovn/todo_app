@@ -254,6 +254,7 @@ private fun Route.timerRoutes(service: TaskService) {
             put("now", service.now())
             if (t == null) put("timer", JsonNull) else put("timer", buildJsonObject {
                 put("id", t.id.toString()); put("title", t.title); put("endsAt", t.timerEndsAt); put("remaining", t.timerRemaining)
+                put("focusTimer", t.type == TaskType.TIMER)
             })
         }
         respondText(body.toString(), ContentType.Application.Json)

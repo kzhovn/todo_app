@@ -55,7 +55,7 @@ enum class LinkKind { SUBTASK, PREREQUISITE, DEPENDENT }
 fun linkCandidates(task: Task, kind: LinkKind, all: List<Task>, edges: List<TaskDependency>): List<Task> {
     val byId = all.associateBy { it.id }
     // Events are offered from the calendar instead (see planLinkEvent).
-    val open = all.filter { it.id != task.id && !it.isComplete && it.type != TaskType.EVENT }
+    val open = all.filter { it.id != task.id && !it.isComplete && !it.type.isHidden }
     val adjacency by lazy { dependsOnMap(edges) }
     return when (kind) {
         LinkKind.SUBTASK -> open.filter { !it.type.isContainer && (task.id == 0L || it.parentId != task.id) && canMoveUnder(it.id, task.id, byId) }

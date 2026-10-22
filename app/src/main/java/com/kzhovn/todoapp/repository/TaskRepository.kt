@@ -310,6 +310,7 @@ class TaskRepository(
     suspend fun resumeTimer(now: Long) = current { CurrentTask.resumeTimer(it, now) }
     suspend fun addTime(minutes: Int, now: Long) = current { CurrentTask.addTime(it, minutes, now) }
     suspend fun focus(taskId: Long, now: Long) = current { CurrentTask.focus(it, taskId, now) }
+    suspend fun focusTimer(title: String, minutes: Int, now: Long) { apply(planFocusTimer(taskDao.getAllOnce(), title, minutes, now), now) }
 
     suspend fun getPinnedTask(): Task? = taskDao.getPinned()
 

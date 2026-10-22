@@ -81,7 +81,9 @@ fun TaskPickerDialog(
     searchAll: ((String) -> List<Task>)? = null,
     // Upcoming Google Calendar events to link to, listed under the tasks (and searched with them).
     events: List<CalendarEvent> = emptyList(),
-    onPickEvent: (CalendarEvent) -> Unit = {}
+    onPickEvent: (CalendarEvent) -> Unit = {},
+    // Focus's "+ Timer": a timer instead of a task.
+    onTimer: (() -> Unit)? = null
 ) {
     var query by remember { mutableStateOf("") }
     var chosen by remember(lists) { mutableStateOf(lists.indexOfFirst { it.second.isNotEmpty() }.coerceAtLeast(0)) }
@@ -117,6 +119,9 @@ fun TaskPickerDialog(
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 if (onCreateNew != null) item {
                     Text("+ New task", color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onCreateNew).padding(vertical = 10.dp))
+                }
+                if (onTimer != null) item {
+                    Text(Labels.NEW_TIMER, color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onTimer).padding(vertical = 10.dp))
                 }
                 shown.forEach { (label, tasks) ->
                     if (label != null) item { Text(label.uppercase(), fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }

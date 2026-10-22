@@ -10,6 +10,10 @@ object CurrentTask {
     // then asks "Done! Next or finish?" until one answers).
     fun focusSession(tasks: Collection<Task>): Task? = tasks.filter { it.focusedAt != null }.maxByOrNull { it.focusedAt!! }
 
+    // Time to ask "Next or finish?": its task is done, or it's a focus timer that has run out (never "Is it done?").
+    fun sessionOver(session: Task, now: Long): Boolean =
+        session.isComplete || (session.type == TaskType.TIMER && session.timerEndsAt?.let { it <= now } == true)
+
     fun pin(all: Collection<Task>, id: Long, now: Long): List<Task> = place(all, id, now) { it }
 
     // Pins the task too; a running focus session moves to it.

@@ -78,6 +78,10 @@ object Labels {
     const val FOCUS = "Focus"
     const val FOCUS_DONE = "Done!"
     const val FOCUS_ON = "Focus on"
+    // A focus timer: what it's called with no name, its picker row, and how to type one.
+    const val BREAK = "Break"
+    const val NEW_TIMER = "+ Timer"
+    const val TIMER_HINT = "Break 5m"
     const val FOCUS_NEXT_OR_FINISH = "Focus on the next task, or finish?"
     const val IM_DONE = "I'm done"
     const val LEAVE_FOCUS = "Leave focus"

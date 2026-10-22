@@ -188,9 +188,30 @@ fun planQuickAddWrite(
     return total to id
 }
 
-// "Today only" tasks past their day go, with everything under them (deleted, not kept as done).
+// "Today only" tasks past their day go, with everything under them (deleted, not kept as done), and focus
+// timers once the session has moved on or ended.
 fun planPurgeExpired(all: List<Task>, now: Long): TaskChanges =
-    all.filter { it.isExpired(now) }.map { it.id }.let { ids -> TaskChanges(deletes = descendants(ids, all).map { it.id }.toSet() + ids) }
+    all.filter { it.isExpired(now) || (it.type == TaskType.TIMER && it.pinnedAt == null && it.focusedAt == null) }.map { it.id }
+        .let { ids -> TaskChanges(deletes = descendants(ids, all).map { it.id }.toSet() + ids) }
+
+// A focus timer as typed, with quick add's length: "5m" (a break), "Stretch ~10m", "Stretch 10m". Null without one.
+fun readFocusTimer(text: String, plan: (String) -> QuickAdd): Pair<String, Int>? {
+    val typed = text.trim()
+    QuickAddParser.bareLength(typed)?.let { return Labels.BREAK to it }
+    val last = typed.substringAfterLast(' ')
+    QuickAddParser.bareLength(last)?.let { return typed.dropLast(last.length).trim() to it }
+    val task = plan(typed).task ?: return null
+    return task.durationMinutes?.let { task.title.ifBlank { Labels.BREAK } to it }
+}
+
+// Focus on a timer instead of a task: a TIMER task, focused, its timer running. Not placed among the tree's
+// tasks (planCreate): it's never in the tree.
+fun planFocusTimer(all: List<Task>, title: String, minutes: Int, now: Long): TaskChanges {
+    val timer = Task(id = newId(), type = TaskType.TIMER, title = title, durationMinutes = minutes)
+    val created = TaskChanges(creates = listOf(timer to emptySet()))
+    val focused = created + TaskChanges(updates = CurrentTask.focus(created.applyTo(all), timer.id, now))
+    return focused + TaskChanges(updates = CurrentTask.startTimer(focused.applyTo(all), timer.id, minutes, now))
+}
 
 // A checklist's (or one section's) checked items are gone for good (after asking): a groceries list would
 // otherwise fill up.

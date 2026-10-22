@@ -1,6 +1,7 @@
 package com.kzhovn.todoapp.server.web
 
 import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.CurrentTask
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.inMode
@@ -71,6 +72,11 @@ fun Route.focusRoutes(service: TaskService) {
         service.quickAdd(call.receiveParameters()["text"].orEmpty(), fromDoing = false)?.let { service.focus(it.id) }
         call.goTo("/focus")
     }
+    // A timer to focus on instead of a task ("Break 5m"). Without a length, the picker says so.
+    post("/focus/timer") {
+        if (service.focusTimer(call.receiveParameters()["text"].orEmpty())) call.goTo("/focus")
+        else call.respondText(createHTML().div { id = "toast"; attributes["hx-swap-oob"] = "true"; +"Give it a length: ${Labels.TIMER_HINT}" }, ContentType.Text.Html)
+    }
     // Done: the session stays on the done task, so every device asks what's next.
     // Open subtasks are asked about first (?subtasks= complete or promote), as everywhere else.
     post("/focus/done") {
@@ -126,8 +132,8 @@ fun DIV.focusBody(service: TaskService, session: Task, folded: Set<Long> = empty
     attributes["hx-get"] = "/focus/body"
     attributes["hx-trigger"] = "every 20s, visibilitychange from:document, refresh from:body"
     attributes["hx-swap"] = "outerHTML"
-    if (session.isComplete) {
-        h1(classes = "focus-title") { +Labels.FOCUS_DONE }
+    if (CurrentTask.sessionOver(session, service.now())) {
+        h1(classes = "focus-title") { +(if (session.isComplete) Labels.FOCUS_DONE else "${Labels.TIMES_UP}: ${session.title}") }
         p(classes = "focus-sub") { +Labels.FOCUS_NEXT_OR_FINISH }
         div(classes = "focus-pick") { focusPicker(service, finished = session) }
         button(classes = "leave") { hx("post", "/focus/leave", "this"); +Labels.IM_DONE }
@@ -208,6 +214,12 @@ fun FlowContent.focusPicker(service: TaskService, finished: Task?) {
     form(classes = "inline focus-new") {
         attributes["hx-post"] = "/focus/new"
         textInput(name = "text") { placeholder = "New task to focus on…"; attributes["autocomplete"] = "off" }
+    }
+    // Or a timer ("Break 5m"): a break without leaving focus.
+    form(classes = "inline focus-new") {
+        attributes["hx-post"] = "/focus/timer"
+        attributes["hx-swap"] = "none"
+        textInput(name = "text") { placeholder = "Timer: ${Labels.TIMER_HINT}…"; attributes["autocomplete"] = "off" }
     }
 }
 

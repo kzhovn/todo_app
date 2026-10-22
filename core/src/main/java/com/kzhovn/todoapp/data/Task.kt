@@ -9,8 +9,12 @@ import kotlinx.serialization.Serializable
 // never shows in Active/Doing (its subtasks do). A WAITING item is something you're blocked on but
 // don't do yourself (someone getting back to you, a date): see Waiting.kt. A SECTION groups a checklist's
 // items (Clothes, Winter in a packing list): a folder inside the checklist, see Checklist.kt. An EVENT is a Google
-// Calendar event a task is linked to, kept in step with it by the server: see CalendarEvents.kt.
-enum class TaskType { TASK, FOLDER, PROJECT, CHECKLIST, WAITING, SECTION, EVENT }
+// Calendar event a task is linked to, kept in step with it by the server: see CalendarEvents.kt. A TIMER is a
+// focus session's timer instead of a task ("Break", 5 min): thrown away once it's no longer current (planPurgeExpired).
+enum class TaskType { TASK, FOLDER, PROJECT, CHECKLIST, WAITING, SECTION, EVENT, TIMER }
+
+// Never in the tree, searches or link pickers: an event (seen through what's linked to it) or a focus timer.
+val TaskType.isHidden: Boolean get() = this == TaskType.EVENT || this == TaskType.TIMER
 
 // Something you do and tick off: a task or a checklist. Not a folder, nor a project (which completes
 // by its steps). What lists, pickers and bulk edit deal in.
