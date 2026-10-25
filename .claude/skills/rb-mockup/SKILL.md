@@ -8,7 +8,8 @@ description: Make an HTML mockup with options for a Raspberry feature or UI chan
 Start from `template.html` here (the app's own palette, light and dark, plus phone and web frames, task
 rows, chips, the editor's title box and pick-one bar). Save as
 `docs/superpowers/specs/<yyyy-mm-dd>-<feature>-mockups.html` and show it with SendUserFile
-(`display: render`).
+(`display: render`). When the questions go to Discord (a dev note), send screenshots with them:
+`tools/shoot_mockup.sh` and `dev_notes.sh message <id> <png>...` (the rb-backlog skill, section 5).
 
 How Kira likes them:
 - **Options, not one design.** Two to four, lettered (A, B, C...), each phone and web, each with a line on

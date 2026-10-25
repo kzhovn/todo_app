@@ -1,10 +1,14 @@
 package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.sync.SyncJson
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.parameters
 import io.ktor.server.testing.testApplication
@@ -24,6 +28,7 @@ class DevNotesTest {
     // What the bot would do in Discord; each sent message gets the next id from 900.
     private val reactions = mutableListOf<Pair<Long, String?>>()
     private val sent = mutableListOf<Triple<Long?, String, Long>>()
+    private val sentFiles = mutableListOf<Map<String, String>>()
 
     init {
         dev.discord = object : DevDiscord {
@@ -31,9 +36,10 @@ class DevNotesTest {
                 reactions += messageId to add
             }
 
-            override fun send(userId: Long, replyTo: Long?, text: String, sent: (Long) -> Unit) {
+            override fun send(userId: Long, replyTo: Long?, text: String, files: Map<String, ByteArray>, sent: (Long) -> Unit) {
                 val id = 900L + this@DevNotesTest.sent.size
                 this@DevNotesTest.sent += Triple(replyTo, text, id)
+                sentFiles += files.mapValues { it.value.decodeToString() }
                 sent(id)
             }
         }
@@ -123,6 +129,24 @@ class DevNotesTest {
 
         assertEquals("png", client.get("/api/dev/$id/attachments/40-0-shot.png") { header("Authorization", auth) }.bodyAsText())
         assertEquals(HttpStatusCode.NotFound, client.get("/api/dev/$id/attachments/..%2Fsecret.txt") { header("Authorization", auth) }.status)
+    }
+
+    @Test
+    fun `a question can carry screenshots, sent with its first message`() = testApplication {
+        application { api(store, "secret", dev = dev) }
+        val id = dev.onDm(KIRA, 50, "mock up the picker", null)
+        val form = formData {
+            append("id", "$id")
+            append("text", "A or B?" + "x".repeat(2000))
+            append("file", "a".toByteArray(), Headers.build {
+                append(HttpHeaders.ContentDisposition, "filename=\"../option-a.png\"")
+                append(HttpHeaders.ContentType, "image/png")
+            })
+        }
+        val response = client.submitFormWithBinaryData("/api/dev/message", form) { header("Authorization", "Bearer secret") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf(mapOf("option-a.png" to "a"), emptyMap()), sentFiles)
+        assertEquals(50L, sent.first().first)
     }
 
     @Test

@@ -13,8 +13,8 @@ is unclear). Follow CLAUDE.md as for any change. Never push.
 stops at a prompt nobody sees, so use the commands below **exactly as written**:
 - **one command per Bash call**: no `&&`, `;`, `|`, `$`, quotes, backticks, globs or `~`; only `2>&1` or
   `>/dev/null` as redirects. Write literal paths (run `cd <path>` as its own call when you need to move).
-- `tools/rb-check.sh`, `tools/dev_notes.sh`, `tools/deploy.sh`, `tools/install_phone.sh --build`, `./desktop/install.sh`
-  run from MAIN only; `tools/test.sh`, `tools/render_screens.sh` and `./gradlew` from the worktree.
+- `tools/rb-check.sh`, `tools/dev_notes.sh`, `tools/shoot_mockup.sh`, `tools/deploy.sh`, `tools/install_phone.sh --build`,
+  `./desktop/install.sh` run from MAIN only; `tools/test.sh`, `tools/render_screens.sh` and `./gradlew` from the worktree.
 - free text (messages, commit messages) goes in `MAIN/docs/dev-msg.txt` / `MAIN/docs/dev-commit.txt` (Write tool)
   first. Edits are allowed in `.worktrees/rb-*/` and those `docs/dev-*` files only.
 - **search with the Grep and Glob tools and read with Read** (no approval needed); in Bash only plain `grep`,
@@ -90,7 +90,10 @@ fails on untouched `main`: write "main is red: <failing tests>" to `MAIN/docs/de
 3. Get this session's link (`mcp__ccd_session_mgmt__get_session` with `self`: `link`). Write the question, then
    "Or answer in the session: <link>", to `MAIN/docs/dev-msg.txt`, and run
    `tools/dev_notes.sh message <id> < MAIN/docs/dev-msg.txt` (it arrives as a reply to her DM) and
-   `tools/dev_notes.sh state <id> question`.
+   `tools/dev_notes.sh state <id> question`. A question about a mockup or a screen carries its pictures: PNGs
+   under `MAIN/docs/dev-shots/<id>/` go between the id and the `<` (`message <id> <png>... < ...`). A mockup page
+   (under `MAIN/docs/`) becomes one with `tools/shoot_mockup.sh <page.html> MAIN/docs/dev-shots/<id>/<name>.png
+   [height]` (a 1400 px wide window, 2400 tall by default); a phone screen is `render_screens.sh`' PNG.
 4. Finish the rest of the batch first. Then ship what's done (section 6, leaving this note's branch alone if it
    has unfinished work), `tools/rb-check.sh unlock`, and wait for the answer: run
    `tools/dev_notes.sh wait <id>` **in the background** and end your turn. It costs nothing while it waits.

@@ -15,6 +15,7 @@ import net.dv8tion.jda.api.events.message.react.MessageReactionAddEvent
 import net.dv8tion.jda.api.events.message.react.MessageReactionRemoveEvent
 import net.dv8tion.jda.api.hooks.ListenerAdapter
 import net.dv8tion.jda.api.requests.GatewayIntent
+import net.dv8tion.jda.api.utils.FileUpload
 import java.io.File
 import java.time.Duration
 import java.time.LocalTime
@@ -131,9 +132,12 @@ class Bot private constructor(val logic: BotLogic, private val dev: DevNotes, pr
                     }, Throwable::printStackTrace)
                 }
 
-                override fun send(userId: Long, replyTo: Long?, text: String, sent: (Long) -> Unit) {
+                override fun send(userId: Long, replyTo: Long?, text: String, files: Map<String, ByteArray>, sent: (Long) -> Unit) {
                     jda.retrieveUserById(userId).flatMap { it.openPrivateChannel() }
-                        .flatMap { channel -> channel.sendMessage(text).setSuppressEmbeds(true).apply { replyTo?.let { setMessageReference(it).failOnInvalidReply(false) } } }
+                        .flatMap { channel ->
+                            channel.sendMessage(text).setSuppressEmbeds(true).addFiles(files.map { (name, bytes) -> FileUpload.fromData(bytes, name) })
+                                .apply { replyTo?.let { setMessageReference(it).failOnInvalidReply(false) } }
+                        }
                         .queue({ sent(it.idLong) }, Throwable::printStackTrace)
                 }
             }

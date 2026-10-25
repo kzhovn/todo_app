@@ -67,6 +67,10 @@ def is_doc(path, *names):
     return path in [os.path.join(docs, n) for n in names] or path.startswith(os.path.join(docs, "dev-shots") + "/")
 
 
+def shot(path):
+    return path.startswith(os.path.join(MAIN, "docs", "dev-shots") + "/") and path.endswith(".png")
+
+
 def editable(path):
     p = os.path.realpath(path)
     parts = p.split("/")
@@ -189,11 +193,19 @@ def bash_ok(command, cwd):
             return True
         if n == 4 and args[0] == "propose" and args[1] in ("hygiene", "refactor", "deps", "vm") and args[2] == "<":
             return real(args[3], cwd) == os.path.join(MAIN, "docs", "dev-msg.txt")
-        if args[:1] == ["message"] and n in (3, 4) and args[-2] == "<" and (n == 3 or args[1].isdigit()):
-            return real(args[-1], cwd) == os.path.join(MAIN, "docs", "dev-msg.txt")
+        if args[:1] == ["message"] and n >= 3 and args[-2] == "<":
+            # An optional note id, then screenshots from docs/dev-shots/ to attach.
+            middle = args[1:-2]
+            images = middle[1:] if middle and middle[0].isdigit() else middle
+            return real(args[-1], cwd) == os.path.join(MAIN, "docs", "dev-msg.txt") and all(
+                shot(real(a, cwd)) for a in images)
         if n == 4 and args[0] == "attachment" and args[1].isdigit() and re.fullmatch(r"[A-Za-z0-9._-]+", args[2]):
             return is_doc(real(args[3], cwd))
         return False
+    if script(prog, cwd, "tools/shoot_mockup.sh"):
+        # A page under docs/ (where mockups live) into a docs/dev-shots/ PNG.
+        return len(args) in (2, 3) and real(args[0], cwd).startswith(os.path.join(MAIN, "docs") + "/") \
+            and real(args[0], cwd).endswith(".html") and shot(real(args[1], cwd)) and (len(args) == 2 or args[2].isdigit())
     if script(prog, cwd, "tools/dupcheck.py"):
         return args == []
     if script(prog, cwd, "tools/hotspots.sh"):

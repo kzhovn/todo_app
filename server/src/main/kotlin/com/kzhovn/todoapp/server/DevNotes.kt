@@ -1,7 +1,12 @@
 package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.sync.SyncJson
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.server.request.contentType
+import io.ktor.server.request.receiveMultipart
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondFile
@@ -9,6 +14,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -42,11 +49,14 @@ const val APPROVE = "👍"
 val DEV_STATES = setOf("open", "working", "done", "question", "skip", "proposed", "deleted")
 private val STATE_EMOJI = mapOf("working" to "👀", "done" to "✅", "question" to "❓")
 private const val MAX_CHARS = 2000 // Discord's message length limit
+private const val MAX_FILES = 10 // Discord's attachments per message
+private const val MAX_UPLOAD = 10L * 1024 * 1024 // per file; a bot's upload limit without Nitro boosts
 
-// What a change made through the API does in Discord; Bot provides it. `sent` gets each message's id.
+// What a change made through the API does in Discord; Bot provides it. `sent` gets each message's id; `files`
+// (name to bytes, e.g. a mockup's screenshot) are attached to the message.
 interface DevDiscord {
     fun react(userId: Long, messageId: Long, add: String?, remove: Collection<String>)
-    fun send(userId: Long, replyTo: Long?, text: String, sent: (Long) -> Unit)
+    fun send(userId: Long, replyTo: Long?, text: String, files: Map<String, ByteArray>, sent: (Long) -> Unit)
 }
 
 class DevNotes(
@@ -137,14 +147,14 @@ class DevNotes(
     }
 
     // From a run: a question or reply on a note (a Discord reply to it, recorded on the note), or with no note a
-    // plain DM (the digest). Kira's reply to any of these messages lands on the note.
-    fun message(id: Long?, text: String): Boolean {
+    // plain DM (the digest). Kira's reply to any of these messages lands on the note. Files go on the first message.
+    fun message(id: Long?, text: String, files: Map<String, ByteArray> = emptyMap()): Boolean {
         val note = id?.let { get(it) ?: return false }
         val userId = note?.userId ?: defaultUserId ?: return false
         note?.let { update(it.id) { n -> n.copy(replies = n.replies + DevReply(text, fromKira = false, at = now())) } }
         // ponytail: split at a fixed length, mid-word if need be; questions and digests rarely run that long.
         text.chunked(MAX_CHARS).forEachIndexed { i, chunk ->
-            discord?.send(userId, note?.messageId.takeIf { i == 0 }, chunk) { sent ->
+            discord?.send(userId, note?.messageId.takeIf { i == 0 }, chunk, if (i == 0) files else emptyMap()) { sent ->
                 note?.let { store.setValue("devmsg:$sent", it.id.toString()) }
             }
         }
@@ -155,7 +165,7 @@ class DevNotes(
     fun propose(project: String, tag: String, text: String): DevNote? {
         val userId = defaultUserId ?: return null
         val note = create(project, text, "proposed", userId, null, tag)
-        discord?.send(userId, null, "[$tag] $text".take(MAX_CHARS)) { sent ->
+        discord?.send(userId, null, "[$tag] $text".take(MAX_CHARS), emptyMap()) { sent ->
             store.setValue("devmsg:$sent", note.id.toString())
             update(note.id) { it.copy(messageId = sent) }
         }
@@ -182,12 +192,25 @@ fun Route.devRoutes(dev: DevNotes, hasToken: (RoutingContext) -> Boolean) {
         val note = call.parameters["id"]?.toLongOrNull()?.let { dev.setState(it, state) } ?: return@post call.respond(HttpStatusCode.NotFound)
         call.respond(note)
     }
-    // ?id= a note to reply on; without, a plain DM (the digest).
+    // ?id= a note to reply on; without, a plain DM (the digest). Multipart when it carries files (screenshots).
     post("/api/dev/message") {
         if (!hasToken(this)) return@post call.respond(HttpStatusCode.Unauthorized)
-        val params = call.receiveParameters()
+        val params = mutableMapOf<String, String>()
+        val files = linkedMapOf<String, ByteArray>()
+        if (call.request.contentType().match(ContentType.MultiPart.FormData)) {
+            call.receiveMultipart(formFieldLimit = MAX_UPLOAD).forEachPart { part ->
+                when (part) {
+                    is PartData.FormItem -> part.name?.let { params[it] = part.value }
+                    // Only the base name: it's shown in Discord, never used as a path here.
+                    is PartData.FileItem -> files[File(part.originalFileName ?: "image.png").name] = part.provider().readRemaining().readByteArray()
+                    else -> {}
+                }
+                part.dispose()
+            }
+        } else call.receiveParameters().forEach { name, values -> params[name] = values.first() }
         val text = params["text"]?.takeIf { it.isNotBlank() } ?: return@post call.respond(HttpStatusCode.BadRequest)
-        call.respond(if (dev.message(params["id"]?.toLongOrNull(), text)) HttpStatusCode.OK else HttpStatusCode.NotFound)
+        if (files.size > MAX_FILES) return@post call.respond(HttpStatusCode.BadRequest)
+        call.respond(if (dev.message(params["id"]?.toLongOrNull(), text, files)) HttpStatusCode.OK else HttpStatusCode.NotFound)
     }
     post("/api/dev/propose") {
         if (!hasToken(this)) return@post call.respond(HttpStatusCode.Unauthorized)
