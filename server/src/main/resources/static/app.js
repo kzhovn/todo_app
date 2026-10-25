@@ -770,6 +770,8 @@
         nightColors = [...new Set(events.filter((e) => e.start < v.currentEnd && (e.end ?? e.start) > v.currentStart && atNight(e)).map((e) => e.extendedProps.cal))];
         drawFold();
       },
+      // A Google event's colour, for CSS (a maybe's hatching).
+      eventDidMount: (info) => { if (info.event.extendedProps.cal) info.el.style.setProperty("--cal", info.event.extendedProps.cal); },
       dayCellClassNames: (arg) => (dayOf(arg.date) === agenda().day ? ["picked"] : []),
       dateClick: (info) => load(agenda().month, agenda().week, agenda().day === info.dateStr ? null : info.dateStr),
       // A task opens its editor; a Google event, its sheet.

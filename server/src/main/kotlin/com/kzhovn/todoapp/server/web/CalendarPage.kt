@@ -92,7 +92,7 @@ internal fun DIV.agendaContents(data: ListData) {
             span { +Labels.agendaHeading(day.day, today) }
             // The day's all-day events follow its date, outlined as events are.
             day.allDayEvents().forEach { e ->
-                a(href = eventHref(e.id, data.q), classes = "allday" + if (e.end <= data.now) " past" else "") {
+                a(href = eventHref(e.id, data.q), classes = "allday" + (if (e.end <= data.now) " past" else "") + if (e.isMaybe) " gcal-maybe" else "") {
                     style = "--cal: ${calendarColor(data.service, e.calendarId)}"; openInPanel(); +e.title
                 }
             }
@@ -117,7 +117,7 @@ internal fun DIV.agendaContents(data: ListData) {
 }
 
 // An event: its time and title, outlined in a faded calendar colour (app.css), and it opens its sheet.
-private fun FlowContent.eventRow(data: ListData, event: CalendarEvent) = div(classes = "row event-row" + if (event.end <= data.now) " past" else "") {
+private fun FlowContent.eventRow(data: ListData, event: CalendarEvent) = div(classes = "row event-row" + (if (event.end <= data.now) " past" else "") + if (event.isMaybe) " gcal-maybe" else "") {
     style = "--cal: ${calendarColor(data.service, event.calendarId)}"
     span(classes = "event-time") { +timeText(event.start) }
     div(classes = "main") {
@@ -164,7 +164,7 @@ fun Route.calendarRoutes(service: TaskService) {
                     put("backgroundColor", "color-mix(in srgb, $color 12%, var(--bg))")
                     put("cal", color)
                     put("display", "block")
-                    putJsonArray("classNames") { add("gcal") }
+                    putJsonArray("classNames") { add("gcal"); if (e.isMaybe) add("gcal-maybe") }
                 }
             }
             entries.forEach { e ->

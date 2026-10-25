@@ -22,6 +22,8 @@ data class CalendarEvent(
 ) {
     fun isOn(now: Long) = now in start until end
     val googleTitle: String get() = fullTitle ?: title
+    // A title ending in "?" in Google: shown (dashed, or hatched where events are filled) but holding nothing.
+    val isMaybe: Boolean get() = googleTitle.trimEnd().endsWith('?')
 }
 
 // Settings → Calendars' "Title contains … shows as …": for auto-imported titles that can't be changed at the source.
@@ -117,11 +119,11 @@ fun planRelinkEvent(all: List<Task>, edges: List<TaskDependency>, itemId: Long, 
 }
 
 // The events an Events context goes by: on its calendars, busy ones only unless set otherwise, and with one of its
-// words in the title when it has any ("oncall for, pager": either).
+// words in the title when it has any ("oncall for, pager": either). Never a maybe.
 fun matchingEvents(context: TaskContext, events: List<CalendarEvent>): List<CalendarEvent> {
     val words = context.titleWords.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     return events.filter { e ->
-        e.calendarId in context.calendarIds && (!context.busyOnly || e.busy) && (words.isEmpty() || words.any { e.googleTitle.contains(it, ignoreCase = true) })
+        !e.isMaybe && e.calendarId in context.calendarIds && (!context.busyOnly || e.busy) && (words.isEmpty() || words.any { e.googleTitle.contains(it, ignoreCase = true) })
     }
 }
 
@@ -150,6 +152,7 @@ fun eventWhen(e: CalendarEvent, now: Long): String {
     }
 }
 
-// The Now/Next line's tail: "now, until 15:00", "in 40m".
+// The Now/Next line's tail: "now, until 15:00", "in 40m", "maybe, in 40m".
 fun nowNextTail(e: CalendarEvent, now: Long): String =
-    if (e.isOn(now)) "${Labels.NOW_ON}, until ${timeText(e.end)}" else Labels.inMinutes(((e.start - now) / 60_000).toInt())
+    (if (e.isMaybe) "${Labels.MAYBE.lowercase()}, " else "") +
+        if (e.isOn(now)) "${Labels.NOW_ON}, until ${timeText(e.end)}" else Labels.inMinutes(((e.start - now) / 60_000).toInt())

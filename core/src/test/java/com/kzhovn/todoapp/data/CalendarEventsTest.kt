@@ -119,6 +119,16 @@ class CalendarEventsTest {
         assertEquals(listOf("Oncall"), matchingEvents(onCall, data.shown(emptySet(), rules)).map { it.title })
     }
 
+    @Test fun aMaybeShowsButHoldsNoContext() {
+        val maybe = oncall.copy(id = "w/movie", title = "Movie night? ")
+        val busy = TaskContext(id = 1, name = "busy", type = ContextType.EVENTS, calendarIds = listOf("w"))
+        assertTrue(maybe.isMaybe)
+        assertFalse(ContextStates(listOf(busy), emptyList(), listOf(maybe), now).holds(1))
+        assertEquals("maybe, now, until ${timeText(maybe.end)}", nowNextTail(maybe, now))
+        // Renamed, it's still a maybe by Google's title.
+        assertTrue(maybe.renamed(listOf(EventRename("movie", "Film"))).isMaybe)
+    }
+
     @Test fun theAgendaMixesEventsInByTime() {
         val allDay = CalendarEvent("p/trip", "p", "Trip", dayStart(today), dayStart(today.plusDays(2)), allDay = true)
         val rent = Task(id = 3, title = "Pay rent", dueDate = dayStart(today))

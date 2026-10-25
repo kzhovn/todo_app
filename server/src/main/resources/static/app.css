@@ -772,3 +772,6 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .snooze-events .menu-row .cal-dot { margin-right: 4px; }
 .calendar .fc-event.gcal { border-width: 1px; border-style: solid; }
 .calendar .fc-event.gcal .fc-event-title, .calendar .fc-event.gcal .fc-event-time { color: var(--ink); }
+/* A maybe ("?" at the end of its title): dashed where events are outlined, hatched where they're filled. */
+.event-row.gcal-maybe, .agenda-day .allday.gcal-maybe { border-style: dashed; }
+.calendar .fc-event.gcal.gcal-maybe { border-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--cal) 18%, var(--bg)) 0 4px, var(--bg) 4px 8px) !important; }

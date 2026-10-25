@@ -47,7 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -276,7 +283,7 @@ internal fun CalendarScreen(
                                 Text(
                                     e.title, fontSize = 12.sp, color = LedgerInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.alpha(if (e.end <= now) 0.55f else 1f).clip(RoundedCornerShape(6.dp))
-                                        .border(1.dp, eventEdge(calendarColor(context, e.calendarId)), RoundedCornerShape(6.dp))
+                                        .eventOutline(eventEdge(calendarColor(context, e.calendarId)), 6.dp, e.isMaybe)
                                         .clickable { context.startActivity(EventActivity.intent(context, e.id)) }.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -383,6 +390,17 @@ private fun DayCell(date: LocalDate, dots: List<Mark>, faint: Boolean, isToday: 
 // todos without a wall of Google's colours (docs/superpowers/specs/2026-10-18-calendar-colours-mockups.html, E2).
 private fun eventEdge(color: Color, strength: Float = 0.45f) = lerp(LedgerBorder, color, strength)
 
+// That outline, dashed for a maybe (Compose's border has no dashes).
+private fun Modifier.eventOutline(color: Color, radius: Dp, maybe: Boolean): Modifier =
+    if (!maybe) border(1.dp, color, RoundedCornerShape(radius))
+    else drawBehind {
+        val w = 1.dp.toPx()
+        drawRoundRect(
+            color, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(radius.toPx()),
+            style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+        )
+    }
+
 // An event in the agenda: its time and title, outlined; faded once it's over.
 @Composable
 private fun EventRow(event: CalendarEvent, color: Color, now: Long, onClick: () -> Unit) {
@@ -390,7 +408,7 @@ private fun EventRow(event: CalendarEvent, color: Color, now: Long, onClick: () 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).alpha(if (event.end <= now) 0.55f else 1f)
-            .clip(shape).border(1.dp, eventEdge(color), shape).clickable(onClick = onClick).height(44.dp)
+            .clip(shape).eventOutline(eventEdge(color), 8.dp, event.isMaybe).clickable(onClick = onClick).height(44.dp)
     ) {
         Text(timeText(event.start), fontSize = 12.sp, color = LedgerMuted, maxLines = 1, softWrap = false, modifier = Modifier.width(76.dp).padding(start = 10.dp))
         Text(event.title, fontSize = 16.sp, color = LedgerInk, modifier = Modifier.weight(1f).padding(end = 14.dp))
