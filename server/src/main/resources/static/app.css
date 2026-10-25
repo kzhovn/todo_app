@@ -709,7 +709,7 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 /* The grid stays put while the agenda scrolls under it, when the window is tall enough to leave the agenda room. */
 @media (min-height: 760px) { .calendar-pin { position: sticky; top: 0; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--border); } }
 .calendar { margin: 10px 20px 4px; font-size: 13px;
-  --fc-border-color: var(--border); --fc-page-bg-color: var(--bg); --fc-neutral-bg-color: var(--tile); --fc-today-bg-color: transparent;
+  --fc-border-color: var(--border); --fc-page-bg-color: var(--bg); --fc-neutral-bg-color: var(--tile); --fc-today-bg-color: color-mix(in srgb, var(--accent) 6%, var(--bg));
   --fc-button-text-color: var(--ink); --fc-button-bg-color: var(--panel); --fc-button-border-color: var(--border);
   --fc-button-hover-bg-color: var(--tile); --fc-button-hover-border-color: var(--border);
   --fc-button-active-bg-color: var(--accent-soft); --fc-button-active-border-color: var(--accent); --fc-more-link-text-color: var(--muted); }
@@ -717,8 +717,18 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .calendar .fc-button { font-size: 13px; padding: 3px 10px; box-shadow: none !important; }
 .calendar .fc-col-header-cell-cushion, .calendar .fc-daygrid-day-number { color: var(--muted); text-decoration: none; font-size: 12px; }
 .calendar .fc-daygrid-day { cursor: pointer; }
-.calendar .fc-day-today .fc-daygrid-day-number { background: var(--accent); color: #fff; border-radius: 9px; padding: 1px 6px; margin: 2px; font-weight: 600; }
-.calendar .fc-day.picked { background: var(--accent-soft); }
+/* Today: a faint wash down its whole column, heading included, and a bold date. */
+.calendar .fc-col-header-cell.fc-day-today { background: var(--fc-today-bg-color); }
+.calendar .fc-day-today .fc-daygrid-day-number, .calendar .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion { color: var(--ink); font-weight: 700; }
+/* The picked day: a rounded outline set inside the cell, clear of the grid lines. */
+.calendar .fc-daygrid-day.picked .fc-daygrid-day-frame { position: relative; }
+.calendar .fc-daygrid-day.picked .fc-daygrid-day-frame::after { content: ""; display: block; position: absolute; inset: 2px; border: 1.5px solid var(--accent); border-radius: 6px; pointer-events: none; }
+.calendar .night-fold { font: inherit; font-size: 10px; color: var(--muted); background: none; border: 0; padding: 4px 2px; cursor: pointer; opacity: .7; white-space: nowrap; }
+.calendar .night-fold:hover { opacity: 1; color: var(--ink); }
+.calendar .night-dot { display: inline-block; width: 4px; height: 4px; border-radius: 50%; margin-left: 3px; vertical-align: 2px; }
+/* Title first, time under it: a short event loses the time, which the grid already shows. */
+.calendar .fc-timegrid-event .fc-event-time { order: 1; }
+.calendar .fc-timegrid-event .fc-event-title-container { flex: none; }
 .calendar .fc-day-other .fc-daygrid-day-number { opacity: .5; }
 .calendar .fc-event { background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); border: 0; border-left: 2px solid var(--c, var(--accent)); border-radius: 3px; cursor: pointer; }
 .calendar .fc-event .fc-event-title { color: var(--ink); font-size: 11.5px; }
@@ -741,12 +751,12 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .day-add input { width: 100%; }
 /* Google Calendar: event rows in the agenda (a time, the calendar's colour as the bar), the event sheet, Doing's
    Today and Cancelled lines, the snooze menu's events. */
-/* Events are outlined, never filled: the calendar's colour faded most of the way into the border. */
+/* Events in the agenda are outlined, not filled: the calendar's colour faded most of the way into the border. */
 .event-row, .agenda-day .allday { --event-edge: color-mix(in srgb, var(--cal, var(--accent)) 45%, var(--border)); }
 .event-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--event-edge); border-radius: 8px; margin: 3px 12px; padding-left: 10px; }
 .agenda-day .allday { font-weight: 400; font-size: 12px; color: var(--ink); text-decoration: none; border: 1px solid var(--event-edge); border-radius: 6px; padding: 1px 7px; }
 .agenda-day .allday.past { opacity: .55; }
-.event-row .event-time { width: 48px; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.event-row .event-time { width: 64px; flex: none; white-space: nowrap; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .event-row.past { opacity: .55; }
 .event-sheet { padding: 18px 20px; }
 .event-sheet h2 { margin: 18px 0 4px; font-size: 19px; display: flex; align-items: center; gap: 6px; }

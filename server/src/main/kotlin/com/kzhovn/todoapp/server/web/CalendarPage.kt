@@ -158,9 +158,11 @@ fun Route.calendarRoutes(service: TaskService) {
                     put("end", if (e.allDay) localDay(e.end).toString() else java.time.Instant.ofEpochMilli(e.end).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString())
                     put("allDay", e.allDay)
                     put("eventId", e.id)
-                    // Outlined, not filled: the calendar's colour faded into the border (app.css's --event-edge).
-                    put("borderColor", "color-mix(in srgb, ${calendarColor(service, e.calendarId)} 45%, var(--border))")
-                    put("backgroundColor", "transparent")
+                    // Outlined and lightly filled in the calendar's colour, so busy hours show (the agenda's are outlined only).
+                    val color = calendarColor(service, e.calendarId)
+                    put("borderColor", "color-mix(in srgb, $color 45%, var(--border))")
+                    put("backgroundColor", "color-mix(in srgb, $color 12%, var(--bg))")
+                    put("cal", color)
                     put("display", "block")
                     putJsonArray("classNames") { add("gcal") }
                 }

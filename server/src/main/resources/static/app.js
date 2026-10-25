@@ -713,6 +713,38 @@
     // Week's hours sit in a box of their own (opened at the morning), so the agenda still has room under them.
     const heightOf = (type) => type === "timeGridWeek" ? 460 : "auto";
     const firstView = savedView === "timeGridWeek" ? "timeGridWeek" : "dayGridMonth";
+    // Week's night (12–7 AM) starts folded every time; the toggle sits in the all-day row's corner, with a dot in
+    // the calendar's colour for each calendar that has something then.
+    let nightOpen = false;
+    let nightColors = [];
+    const fold = document.createElement("button");
+    fold.type = "button";
+    fold.className = "night-fold";
+    const drawFold = () => {
+      fold.replaceChildren((nightOpen ? "▾" : "▸") + " 12–7");
+      if (!nightOpen) nightColors.forEach((c) => {
+        const dot = document.createElement("span");
+        dot.className = "night-dot";
+        dot.style.background = c;
+        fold.append(dot);
+      });
+    };
+    fold.addEventListener("click", () => {
+      nightOpen = !nightOpen;
+      calendar.setOption("slotMinTime", nightOpen ? "00:00:00" : "07:00:00");
+      if (nightOpen) calendar.scrollToTime("00:00:00");
+      drawFold();
+    });
+    // Whether an event has any of a day's first seven hours.
+    const atNight = (e) => {
+      if (e.allDay || !e.start) return false;
+      const end = e.end ?? e.start;
+      for (const d = new Date(e.start.getFullYear(), e.start.getMonth(), e.start.getDate()); d < end; d.setDate(d.getDate() + 1)) {
+        if (e.start < new Date(d.getTime() + 7 * 3600e3)) return true;
+      }
+      return false;
+    };
+    drawFold();
     const calendar = new FullCalendar.Calendar(el, {
       initialView: firstView,
       height: heightOf(firstView),
@@ -721,7 +753,7 @@
       firstDay: 1,
       fixedWeekCount: false,
       dayMaxEvents: 3,
-      views: { timeGridWeek: { dayMaxEvents: false, scrollTime: "08:00:00", nowIndicator: true, allDayText: "" } },
+      views: { timeGridWeek: { dayMaxEvents: false, scrollTime: "08:00:00", slotMinTime: "07:00:00", nowIndicator: true, allDayContent: () => ({ domNodes: [fold] }) } },
       headerToolbar: { left: "title", center: "", right: "dayGridMonth,timeGridWeek now prev,next" },
       // Its arrows are an icon font from a data: URL, which the page's CSP doesn't load.
       buttonIcons: false,
@@ -733,6 +765,11 @@
         } },
       },
       events: "/calendar/events",
+      eventsSet: (events) => {
+        const v = calendar.view;
+        nightColors = [...new Set(events.filter((e) => e.start < v.currentEnd && (e.end ?? e.start) > v.currentStart && atNight(e)).map((e) => e.extendedProps.cal))];
+        drawFold();
+      },
       dayCellClassNames: (arg) => (dayOf(arg.date) === agenda().day ? ["picked"] : []),
       dateClick: (info) => load(agenda().month, agenda().week, agenda().day === info.dateStr ? null : info.dateStr),
       // A task opens its editor; a Google event, its sheet.
