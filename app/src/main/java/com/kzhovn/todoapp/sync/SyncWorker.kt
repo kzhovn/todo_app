@@ -66,7 +66,8 @@ object SyncSettings {
             AppSettings.modeFolderId(context), AppSettings.modeSetAt(context),
             AppSettings.digestOn(context), AppSettings.digestSetAt(context),
             AppSettings.reminderHour(context), AppSettings.reminderHourSetAt(context),
-            CalendarCache.hidden(context), CalendarCache.hiddenSetAt(context), CalendarCache.data(context).version
+            CalendarCache.hidden(context), CalendarCache.hiddenSetAt(context), CalendarCache.data(context).version,
+            CalendarCache.renames(context), CalendarCache.renamesSetAt(context)
         )
     }
 

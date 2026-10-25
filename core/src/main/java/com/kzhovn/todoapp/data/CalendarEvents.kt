@@ -13,13 +13,25 @@ data class CalendarInfo(val id: String, val name: String, val color: String? = n
 
 // `id` is the calendar's id and Google's event id, so one meeting on two calendars stays two events. An all-day
 // one runs from its first day's start to the next day after its last. `busy`: Google's Busy (not "Free").
+// `fullTitle`: Google's title when a rename rule shortened `title` (never stored, see `renamed`).
 @Serializable
 data class CalendarEvent(
     val id: String, val calendarId: String, val title: String, val start: Long, val end: Long,
-    val allDay: Boolean = false, val busy: Boolean = true, val location: String? = null, val link: String? = null
+    val allDay: Boolean = false, val busy: Boolean = true, val location: String? = null, val link: String? = null,
+    val fullTitle: String? = null
 ) {
     fun isOn(now: Long) = now in start until end
+    val googleTitle: String get() = fullTitle ?: title
 }
+
+// Settings → Calendars' "Title contains … shows as …": for auto-imported titles that can't be changed at the source.
+@Serializable
+data class EventRename(val contains: String, val showAs: String)
+
+// The first rule whose words are in the title (ignoring case, like an Events context's words) renames it.
+fun CalendarEvent.renamed(rules: List<EventRename>): CalendarEvent =
+    rules.firstOrNull { it.contains.isNotBlank() && it.showAs.isNotBlank() && title.contains(it.contains.trim(), ignoreCase = true) }
+        ?.let { copy(title = it.showAs.trim(), fullTitle = title) } ?: this
 
 // What every device knows of the calendars: the events from `from` to `to`, and when they last changed
 // (`version`), so the phone is sent them again only then.
@@ -28,8 +40,9 @@ data class CalendarData(
     val calendars: List<CalendarInfo> = emptyList(), val events: List<CalendarEvent> = emptyList(),
     val version: Long = 0, val from: Long = 0, val to: Long = 0
 ) {
-    // The calendars shown (Settings → Calendars), and their events.
-    fun shown(hidden: Set<String>): List<CalendarEvent> = events.filter { it.calendarId !in hidden }
+    // The calendars shown (Settings → Calendars), and their events, renamed by its rules.
+    fun shown(hidden: Set<String>, renames: List<EventRename> = emptyList()): List<CalendarEvent> =
+        events.filter { it.calendarId !in hidden }.map { it.renamed(renames) }
     fun calendar(id: String): CalendarInfo? = calendars.firstOrNull { it.id == id }
 }
 
@@ -108,7 +121,7 @@ fun planRelinkEvent(all: List<Task>, edges: List<TaskDependency>, itemId: Long, 
 fun matchingEvents(context: TaskContext, events: List<CalendarEvent>): List<CalendarEvent> {
     val words = context.titleWords.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     return events.filter { e ->
-        e.calendarId in context.calendarIds && (!context.busyOnly || e.busy) && (words.isEmpty() || words.any { e.title.contains(it, ignoreCase = true) })
+        e.calendarId in context.calendarIds && (!context.busyOnly || e.busy) && (words.isEmpty() || words.any { e.googleTitle.contains(it, ignoreCase = true) })
     }
 }
 

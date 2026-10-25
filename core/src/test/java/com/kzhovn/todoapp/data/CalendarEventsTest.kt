@@ -106,6 +106,19 @@ class CalendarEventsTest {
         assertEquals(listOf(false, false), listOf(3L, 4L).map { states(at(18), errands.copy(offWhile = listOf(4)), x).holds(it) })
     }
 
+    @Test fun renameRulesShortenTitlesButContextsMatchTheFullOne() {
+        val long = oncall.copy(title = "Primary oncall for serving (alex and sam are backups)")
+        val rules = listOf(EventRename("dentist", "Teeth"), EventRename("primary ONCALL", "Oncall"), EventRename("oncall", "Other"))
+        val data = CalendarData(events = listOf(long, dentist, free))
+        assertEquals(listOf("Oncall", "Teeth", "Lunch"), data.shown(emptySet(), rules).map { it.title })
+        assertEquals(long.title, data.shown(emptySet(), rules)[0].fullTitle)
+        assertNull(data.shown(emptySet(), rules)[2].fullTitle)
+        // A half-filled rule does nothing.
+        assertEquals(long, long.renamed(listOf(EventRename("oncall", " "))))
+        val onCall = TaskContext(id = 2, name = "oncall", type = ContextType.EVENTS, calendarIds = listOf("w"), titleWords = "backups")
+        assertEquals(listOf("Oncall"), matchingEvents(onCall, data.shown(emptySet(), rules)).map { it.title })
+    }
+
     @Test fun theAgendaMixesEventsInByTime() {
         val allDay = CalendarEvent("p/trip", "p", "Trip", dayStart(today), dayStart(today.plusDays(2)), allDay = true)
         val rent = Task(id = 3, title = "Pay rent", dueDate = dayStart(today))

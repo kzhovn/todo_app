@@ -60,6 +60,7 @@ private fun ASIDE.eventPanel(service: TaskService, list: ListData, event: Calend
     val q = list.q
     div(classes = "event-sheet") {
         h2 { calDot(calendarColor(service, event.calendarId)); +" ${event.title}" }
+        event.fullTitle?.let { p(classes = "hint") { +it } }
         p(classes = "hint") { +eventWhen(event, service.now()) }
         service.calendar().calendar(event.calendarId)?.let { p(classes = "hint") { +it.name } }
         val all = service.tasks()

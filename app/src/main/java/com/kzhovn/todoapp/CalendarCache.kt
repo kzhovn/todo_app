@@ -3,7 +3,10 @@ package com.kzhovn.todoapp
 import android.content.Context
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.CalendarEvent
+import com.kzhovn.todoapp.data.EventRename
+import com.kzhovn.todoapp.data.renamed
 import com.kzhovn.todoapp.sync.SyncJson
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 
@@ -26,9 +29,18 @@ object CalendarCache {
         changes.value++
     }
 
-    // Events contexts go by every calendar; what you see, by the shown ones.
-    fun events(context: Context): List<CalendarEvent> = data(context).events
-    fun shownEvents(context: Context): List<CalendarEvent> = data(context).shown(hidden(context))
+    // Events contexts go by every calendar; what you see, by the shown ones. Both renamed by Settings' rules.
+    fun events(context: Context): List<CalendarEvent> = renames(context).let { rules -> data(context).events.map { it.renamed(rules) } }
+    fun shownEvents(context: Context): List<CalendarEvent> = data(context).shown(hidden(context), renames(context))
+
+    fun renames(context: Context): List<EventRename> = prefs(context).getString("eventRenames", null)
+        ?.let { runCatching { SyncJson.decodeFromString(ListSerializer(EventRename.serializer()), it) }.getOrNull() }.orEmpty()
+    fun renamesSetAt(context: Context): Long = prefs(context).getLong("eventRenamesSetAt", 0)
+    fun setRenames(context: Context, rules: List<EventRename>, setAt: Long = System.currentTimeMillis()) {
+        prefs(context).edit().putString("eventRenames", SyncJson.encodeToString(ListSerializer(EventRename.serializer()), rules))
+            .putLong("eventRenamesSetAt", setAt).apply()
+        changes.value++
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     fun hidden(context: Context): Set<String> = prefs(context).getStringSet("hiddenCalendars", null).orEmpty()

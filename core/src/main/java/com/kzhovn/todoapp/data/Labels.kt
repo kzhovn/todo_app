@@ -327,6 +327,10 @@ object Labels {
     const val DELETE_THEM = "Delete them"
     const val NO_CALENDAR = "Not connected to Google Calendar."
     const val SHOW_CALENDARS = "Shown on the calendar, in Doing and when linking."
+    const val EVENT_RENAMES = "Shorter event titles"
+    const val EVENT_RENAMES_HINT = "An event whose title contains the words shows as the new title. Its full title stays in its details, and Events contexts still match it."
+    const val TITLE_CONTAINS = "Title contains"
+    const val SHOW_AS = "Show as"
     fun eventLinks(count: Int) = if (count == 1) "1 task" else "$count tasks"
     fun inMinutes(minutes: Int) = "in " + formatDuration(minutes.coerceAtLeast(1))
 

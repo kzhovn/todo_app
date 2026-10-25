@@ -2,6 +2,7 @@ package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.DEFAULT_REMINDER_HOUR
+import com.kzhovn.todoapp.data.EventRename
 import com.kzhovn.todoapp.sync.SyncJson
 import com.kzhovn.todoapp.sync.SyncRequest
 import com.kzhovn.todoapp.sync.SyncResponse
@@ -67,6 +68,9 @@ class Store(path: String) {
     fun setHiddenCalendars(ids: List<String>, setAt: Long) = setNewer(HIDDEN_CALENDARS_KEY, HIDDEN_CALENDARS_SET_AT_KEY, SyncJson.encodeToString(ids), setAt)
     fun hiddenCalendars(): List<String> = getValue(HIDDEN_CALENDARS_KEY)?.let { SyncJson.decodeFromString<List<String>>(it) }.orEmpty()
     fun hiddenCalendarsSetAt() = getValue(HIDDEN_CALENDARS_SET_AT_KEY)?.toLongOrNull() ?: 0
+    fun setEventRenames(rules: List<EventRename>, setAt: Long) = setNewer(EVENT_RENAMES_KEY, EVENT_RENAMES_SET_AT_KEY, SyncJson.encodeToString(rules), setAt)
+    fun eventRenames(): List<EventRename> = getValue(EVENT_RENAMES_KEY)?.let { SyncJson.decodeFromString<List<EventRename>>(it) }.orEmpty()
+    fun eventRenamesSetAt() = getValue(EVENT_RENAMES_SET_AT_KEY)?.toLongOrNull() ?: 0
 
     private var calendarCache: CalendarData? = null
     @Synchronized
@@ -92,6 +96,7 @@ class Store(path: String) {
             setDigestOn(request.digestOn, request.digestSetAt)
             request.reminderHour?.let { setReminderHour(it, request.reminderHourSetAt) }
             setHiddenCalendars(request.hiddenCalendars, request.hiddenCalendarsSetAt)
+            setEventRenames(request.eventRenames, request.eventRenamesSetAt)
             request.changes.forEach { incoming ->
                 val before = get(incoming.table, incoming.id)
                 val after = merge(before, incoming)
@@ -101,7 +106,7 @@ class Store(path: String) {
             SyncResponse(
                 maxVersion(), since(request.cursor), getValue(ROLLOVER_HOUR_KEY)?.toIntOrNull(), rolloverSetAt(), modeFolderId(), modeSetAt(), digestOn(), digestSetAt(),
                 reminderHour(), reminderHourSetAt(), hiddenCalendars(), hiddenCalendarsSetAt(),
-                calendar().takeIf { it.version > request.calendarVersion }
+                calendar().takeIf { it.version > request.calendarVersion }, eventRenames(), eventRenamesSetAt()
             )
         }
         changed.forEach { (before, after) ->
@@ -218,6 +223,8 @@ class Store(path: String) {
         const val REMINDER_HOUR_SET_AT_KEY = "reminderHourSetAt"
         const val HIDDEN_CALENDARS_KEY = "hiddenCalendars"
         const val HIDDEN_CALENDARS_SET_AT_KEY = "hiddenCalendarsSetAt"
+        const val EVENT_RENAMES_KEY = "eventRenames"
+        const val EVENT_RENAMES_SET_AT_KEY = "eventRenamesSetAt"
         const val CALENDAR_KEY = "calendar"
         private val clockSerializer = MapSerializer(String.serializer(), Long.serializer())
     }

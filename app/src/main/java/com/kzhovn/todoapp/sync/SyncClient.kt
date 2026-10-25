@@ -4,6 +4,7 @@ import com.kzhovn.todoapp.AppSettings
 import com.kzhovn.todoapp.CalendarCache
 import android.content.Context
 import androidx.room.withTransaction
+import com.kzhovn.todoapp.data.EventRename
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.TaskContextCrossRef
 import com.kzhovn.todoapp.data.TaskDependency
@@ -24,7 +25,8 @@ data class SyncConfig(
     val modeFolderId: Long? = null, val modeSetAt: Long = 0,
     val digestOn: Boolean = true, val digestSetAt: Long = 0,
     val reminderHour: Int? = null, val reminderHourSetAt: Long = 0,
-    val hiddenCalendars: Set<String> = emptySet(), val hiddenCalendarsSetAt: Long = 0, val calendarVersion: Long = 0
+    val hiddenCalendars: Set<String> = emptySet(), val hiddenCalendarsSetAt: Long = 0, val calendarVersion: Long = 0,
+    val eventRenames: List<EventRename> = emptyList(), val eventRenamesSetAt: Long = 0
 )
 
 class SyncClient(
@@ -47,7 +49,7 @@ class SyncClient(
         val (request, pushedTs) = db.withTransaction {
             val dirty = readDirty()
             SyncRequest(cursor(), dirty.mapNotNull { (key, ts) -> changeFor(key, ts) }, config.rolloverHour, config.rolloverSetAt, config.modeFolderId, config.modeSetAt, config.digestOn, config.digestSetAt, config.reminderHour, config.reminderHourSetAt,
-                config.hiddenCalendars.sorted(), config.hiddenCalendarsSetAt, config.calendarVersion) to dirty
+                config.hiddenCalendars.sorted(), config.hiddenCalendarsSetAt, config.calendarVersion, config.eventRenames, config.eventRenamesSetAt) to dirty
         }
         val response = withContext(Dispatchers.IO) { (transport ?: ::post)(config, request) }
         val result = db.withTransaction { apply(response, pushedTs) }
@@ -56,6 +58,7 @@ class SyncClient(
         if (response.modeSetAt > config.modeSetAt) AppSettings.setMode(context, response.modeFolderId, response.modeSetAt)
         if (response.digestSetAt > config.digestSetAt) AppSettings.setDigestOn(context, response.digestOn, response.digestSetAt)
         if (response.hiddenCalendarsSetAt > config.hiddenCalendarsSetAt) CalendarCache.setHidden(context, response.hiddenCalendars.toSet(), response.hiddenCalendarsSetAt)
+        if (response.eventRenamesSetAt > config.eventRenamesSetAt) CalendarCache.setRenames(context, response.eventRenames, response.eventRenamesSetAt)
         response.calendar?.let { CalendarCache.set(context, it) }
         // A new reminder hour (set on the web) moves every date-only reminder.
         response.reminderHour?.takeIf { response.reminderHourSetAt > config.reminderHourSetAt }?.let {

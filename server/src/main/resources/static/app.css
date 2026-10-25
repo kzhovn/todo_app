@@ -365,6 +365,9 @@ form.inline button { padding: 6px 10px; border: 1px solid var(--border); border-
 .context-form:has(input[name=type][value=EVENTS]:checked) :is(.place-only, .time-only) { display: none; }
 .calendar-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .calendar-row .cal-name { flex: 1; }
+.rename-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rename-row span { color: var(--muted); }
+.rename-row input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
 .cal-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
 
 /* Parity: bulk selection, the stalled-project prompt, the subtasks question, new-item links */

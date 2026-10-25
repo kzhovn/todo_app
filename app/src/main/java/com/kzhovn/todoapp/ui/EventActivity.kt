@@ -137,6 +137,7 @@ private fun EventSheet(event: CalendarEvent, links: EventLinks?, dues: DueDates?
             CalendarDot(calendarColor(context, event.calendarId), 10)
             Text(event.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = LedgerInk, modifier = Modifier.padding(start = 8.dp))
         }
+        event.fullTitle?.let { Text(it, fontSize = 13.sp, color = LedgerMuted, modifier = Modifier.padding(top = 4.dp)) }
         Text(eventWhen(event, now), fontSize = 13.sp, color = LedgerMuted, modifier = Modifier.padding(top = 4.dp))
         val where = CalendarCache.data(context).calendar(event.calendarId)?.name
         if (where != null) Text(where, fontSize = 13.sp, color = LedgerMuted)

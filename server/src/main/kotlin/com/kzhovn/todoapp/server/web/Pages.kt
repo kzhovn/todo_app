@@ -7,6 +7,7 @@ import com.kzhovn.todoapp.data.isDoable
 import com.kzhovn.todoapp.data.isLinkable
 import com.kzhovn.todoapp.data.ContextTimeWindow
 import com.kzhovn.todoapp.data.ContextType
+import com.kzhovn.todoapp.data.EventRename
 import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.Task
@@ -53,6 +54,7 @@ import kotlinx.html.div
 import kotlinx.html.form
 import kotlinx.html.h1
 import kotlinx.html.h2
+import kotlinx.html.h3
 import kotlinx.html.hiddenInput
 import kotlinx.html.id
 import kotlinx.html.input
@@ -112,6 +114,14 @@ fun Route.pageRoutes(service: TaskService) {
         val p = call.receiveParameters()
         p["id"]?.let { service.setCalendarShown(it, p["shown"] == "true") }
         call.respondRedirect("/settings#calendars")
+    }
+    // Settings → Calendars' rename rules, all rows at once; a row with either box blank is dropped.
+    post("/settings/renames") {
+        val p = call.receiveParameters()
+        val contains = p.getAll("contains").orEmpty()
+        val showAs = p.getAll("showAs").orEmpty()
+        service.setEventRenames(contains.zip(showAs) { c, s -> EventRename(c, s) })
+        call.respondRedirect("/settings#renames")
     }
     get("/contexts") {
         val editing = call.request.queryParameters["edit"]?.toLongOrNull()?.let { id -> service.contexts().firstOrNull { it.id == id } }
@@ -459,6 +469,19 @@ private fun FlowContent.calendarSettings(service: TaskService) {
             span(classes = "cal-name") { +cal.name }
             button(type = ButtonType.submit, classes = if (cal.id in hidden) "pill" else "pill set") { +(if (cal.id in hidden) "Hidden" else "Shown") }
         }
+    }
+    h3 { id = "renames"; +Labels.EVENT_RENAMES }
+    p(classes = "hint") { +Labels.EVENT_RENAMES_HINT }
+    form(action = "/settings/renames", method = FormMethod.post, classes = "settings renames") {
+        // The rules, then a blank row for a new one.
+        (service.eventRenames() + EventRename("", "")).forEach { rule ->
+            div(classes = "rename-row") {
+                textInput(name = "contains") { value = rule.contains; placeholder = Labels.TITLE_CONTAINS }
+                span { +"→" }
+                textInput(name = "showAs") { value = rule.showAs; placeholder = Labels.SHOW_AS }
+            }
+        }
+        button(type = ButtonType.submit, classes = "primary") { +Labels.SAVE }
     }
 }
 

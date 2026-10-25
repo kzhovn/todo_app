@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.kzhovn.todoapp.data.ContextTimeWindow
 import com.kzhovn.todoapp.data.ContextType
+import com.kzhovn.todoapp.data.EventRename
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.TodoDatabase
@@ -82,6 +83,12 @@ class SyncClientTest {
         client.sync(config.copy(hiddenCalendars = setOf("e"), hiddenCalendarsSetAt = now + 5, calendarVersion = version))
         assertEquals(setOf("e"), server.hiddenCalendars())
         assertEquals(emptyList<String>(), cache.shownEvents(context).map { it.title })
+
+        // Rename rules set on the web come down and rename the phone's events.
+        server.setEventRenames(listOf(EventRename(" party ", "Do")))
+        client.sync(config.copy(hiddenCalendars = setOf("e"), hiddenCalendarsSetAt = now + 5, calendarVersion = version))
+        assertEquals(listOf(EventRename("party", "Do")), cache.renames(context))
+        assertEquals(listOf("Do" to "Party"), cache.events(context).map { it.title to it.fullTitle })
     }
 
     @Test

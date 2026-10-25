@@ -3,6 +3,8 @@ package com.kzhovn.todoapp.server
 import com.kzhovn.todoapp.data.isUnder
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.CalendarEvent
+import com.kzhovn.todoapp.data.EventRename
+import com.kzhovn.todoapp.data.renamed
 import com.kzhovn.todoapp.data.linkedToEvent
 import com.kzhovn.todoapp.data.planFollowEvents
 import com.kzhovn.todoapp.data.planLinkEvent
@@ -159,11 +161,16 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
 
     fun defaultFolderId(): Long? = defaultFolder(tasks(), store.modeFolderId())?.id
 
-    // Google Calendar (GoogleCalendar.kt): what was last read. Events contexts go by any calendar; everything
-    // else sees only the shown ones (Settings → Calendars).
+    // Google Calendar (GoogleCalendar.kt): what was last read, renamed by Settings → Calendars' rules. Events contexts
+    // go by any calendar; everything else sees only the shown ones.
     fun calendar(): CalendarData = store.calendar()
-    fun events(): List<CalendarEvent> = calendar().events
-    fun shownEvents(): List<CalendarEvent> = calendar().shown(hiddenCalendars())
+    fun events(): List<CalendarEvent> = eventRenames().let { rules -> calendar().events.map { it.renamed(rules) } }
+    fun shownEvents(): List<CalendarEvent> = calendar().shown(hiddenCalendars(), eventRenames())
+    fun eventRenames(): List<EventRename> = store.eventRenames()
+    fun setEventRenames(rules: List<EventRename>) {
+        val kept = rules.map { EventRename(it.contains.trim(), it.showAs.trim()) }.filter { it.contains.isNotEmpty() && it.showAs.isNotEmpty() }
+        if (kept != eventRenames()) store.setEventRenames(kept, maxOf(clock(), store.eventRenamesSetAt() + 1))
+    }
     fun event(id: String): CalendarEvent? = events().firstOrNull { it.id == id }
     fun hiddenCalendars(): Set<String> = store.hiddenCalendars().toSet()
     fun setCalendarShown(id: String, shown: Boolean) {
@@ -177,7 +184,8 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
         val old = calendar()
         val changed = old.calendars != data.calendars || old.events != data.events
         store.setCalendar(data.copy(version = if (changed) maxOf(clock(), old.version + 1) else old.version))
-        apply(planFollowEvents(tasks(), dependencyEdges(), data, clock()))
+        // Renamed, so an Event item keeps the short title it was linked with.
+        apply(planFollowEvents(tasks(), dependencyEdges(), data.copy(events = events()), clock()))
     }
 
     // Links a task to an event, before or after it (planLinkEvent).

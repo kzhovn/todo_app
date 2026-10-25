@@ -3,6 +3,7 @@ package com.kzhovn.todoapp.sync
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Switch
+import com.kzhovn.todoapp.data.EventRename
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.clockTime
 import android.app.TimePickerDialog
@@ -119,6 +120,28 @@ class SyncSettingsActivity : ComponentActivity() {
                             })
                         }
                     }
+                    // Rename rules, edited here and kept with Save; a blank row adds one, emptying a row drops it.
+                    var renames by remember { mutableStateOf(CalendarCache.renames(app) + EventRename("", "")) }
+                    Spacer(Modifier.height(16.dp))
+                    Text(Labels.EVENT_RENAMES, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = LedgerInk)
+                    Text(Labels.EVENT_RENAMES_HINT, color = LedgerMuted, fontSize = 12.sp)
+                    renames.forEachIndexed { i, rule ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            fun edit(r: EventRename) {
+                                val next = renames.toMutableList().also { it[i] = r }
+                                renames = if (next.last().contains.isNotBlank() || next.last().showAs.isNotBlank()) next + EventRename("", "") else next
+                            }
+                            OutlinedTextField(rule.contains, { edit(rule.copy(contains = it)) }, label = { Text(Labels.TITLE_CONTAINS) }, singleLine = true, modifier = Modifier.weight(1f))
+                            Text("→", color = LedgerMuted, modifier = Modifier.padding(horizontal = 6.dp))
+                            OutlinedTextField(rule.showAs, { edit(rule.copy(showAs = it)) }, label = { Text(Labels.SHOW_AS) }, singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Button(onClick = {
+                        val kept = renames.map { EventRename(it.contains.trim(), it.showAs.trim()) }.filter { it.contains.isNotEmpty() && it.showAs.isNotEmpty() }
+                        CalendarCache.setRenames(app, kept)
+                        renames = kept + EventRename("", "")
+                        if (SyncSettings.config(app) != null) SyncWorker.requestSoon(app)
+                    }, modifier = Modifier.padding(top = 6.dp)) { Text(Labels.SAVE) }
                     Spacer(Modifier.height(20.dp))
                     Text("Sync", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = LedgerInk)
                     Spacer(Modifier.height(12.dp))
