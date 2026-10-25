@@ -472,7 +472,8 @@ private fun FlowContent.calendarSettings(service: TaskService) {
     }
     h3 { id = "renames"; +Labels.EVENT_RENAMES }
     p(classes = "hint") { +Labels.EVENT_RENAMES_HINT }
-    form(action = "/settings/renames", method = FormMethod.post, classes = "settings renames") {
+    // Not a "settings" form: those save on every change, which would drop a rule before its second box is filled.
+    form(action = "/settings/renames", method = FormMethod.post, classes = "renames") {
         // The rules, then a blank row for a new one.
         (service.eventRenames() + EventRename("", "")).forEach { rule ->
             div(classes = "rename-row") {
