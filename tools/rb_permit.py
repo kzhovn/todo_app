@@ -200,7 +200,9 @@ def bash_ok(command, cwd):
         return args == [] or (len(args) == 1 and args[0].isdigit())
     if script(prog, cwd, "tools/deploy.sh"):
         return args in ([], ["status"])
-    if script(prog, cwd, "tools/install_phone.sh") or script(prog, cwd, "desktop/install.sh"):
+    if script(prog, cwd, "tools/install_phone.sh"):
+        return args == ["--build"]
+    if script(prog, cwd, "desktop/install.sh"):
         return args == []
     if script(prog, cwd, "tools/test.sh", from_worktree=True):
         return all(a in ("core", "server", "app") for a in args)

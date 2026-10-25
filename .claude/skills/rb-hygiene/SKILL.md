@@ -147,7 +147,7 @@ Then reread your own diff (already in context) for leftovers: debug lines, stale
 
 As the backlog worker's section 6: from the worktree `git rebase main`, then from MAIN `git -C MAIN status
 --porcelain` empty → `git -C MAIN merge --ff-only rb/<n>`; deploy server/core changes with `tools/deploy.sh`
-(holds as there, and never for dependency changes), `tools/install_phone.sh` for app/core, remove the worktree
+(holds as there, and never for dependency changes), `tools/install_phone.sh --build` for app/core, remove the worktree
 and branch. When the slice's lenses are all done: `git tag -f last-review main` from MAIN.
 
 ## 7. Log, monitor, report

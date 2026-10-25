@@ -70,7 +70,7 @@ allowed = [  # (command, cwd)
     (f"tools/dev_notes.sh message 5 < {root}/docs/dev-msg.txt", root),
     ("tools/dev_notes.sh message < docs/dev-msg.txt", root),
     (f"{root}/tools/dev_notes.sh attachment 5 1234-0-shot.png {root}/docs/dev-shots/shot.png", wt),
-    ("tools/deploy.sh", root), ("tools/deploy.sh status", root), ("tools/install_phone.sh", root),
+    ("tools/deploy.sh", root), ("tools/deploy.sh status", root), ("tools/install_phone.sh --build", root),
     ("./desktop/install.sh", root),
     (f"cd {wt}", root), (f"cd {root}", wt), ("sleep 600", wt),
     ("git status", wt), ("git status --short", wt), ("git log --oneline -5", wt), ("git diff main", wt),
@@ -101,7 +101,7 @@ refused = [  # (command, cwd)
     (f"git commit --amend -F {root}/docs/dev-commit.txt", wt),
     (f"git -C {root} merge --ff-only rb/8", wt),  # edits tools/rb_permit.py
     (f"{wt}/tools/rb-check.sh gate", wt), ("tools/dev_notes.sh list raspberry", wt),  # the worktree's copy
-    ("tools/deploy.sh", wt),
+    ("tools/deploy.sh", wt), ("tools/install_phone.sh", root),  # would install a stale APK
     ("tools/dev_notes.sh message 5 < /home/x/.config/raspberry-tray/config.json", root),
     ("tools/dev_notes.sh attachment 5 a.png /home/x/.bashrc", root),
     ("tools/test.sh > 2", wt),

@@ -13,7 +13,7 @@ is unclear). Follow CLAUDE.md as for any change. Never push.
 stops at a prompt nobody sees, so use the commands below **exactly as written**:
 - **one command per Bash call**: no `&&`, `;`, `|`, `$`, quotes, backticks, globs or `~`; only `2>&1` or
   `>/dev/null` as redirects. Write literal paths (run `cd <path>` as its own call when you need to move).
-- `tools/rb-check.sh`, `tools/dev_notes.sh`, `tools/deploy.sh`, `tools/install_phone.sh`, `./desktop/install.sh`
+- `tools/rb-check.sh`, `tools/dev_notes.sh`, `tools/deploy.sh`, `tools/install_phone.sh --build`, `./desktop/install.sh`
   run from MAIN only; `tools/test.sh`, `tools/render_screens.sh` and `./gradlew` from the worktree.
 - free text (messages, commit messages) goes in `MAIN/docs/dev-msg.txt` / `MAIN/docs/dev-commit.txt` (Write tool)
   first. Edits are allowed in `.worktrees/rb-*/` and those `docs/dev-*` files only.
@@ -109,7 +109,7 @@ From the worktree (`cd` into it; never `git -C <worktree>`, which needs approval
 3. From MAIN (`cd` there), once merged, what changed since the batch started:
    - `server/` or `core/`: `tools/deploy.sh`. **Hold and ask instead** (section 5) if the diff touches `Task.kt`,
      `TaskType`, `taskFields` or a database migration: the phone mustn't sync a field the old server can't decode.
-   - `app/` or `core/` (and no hold): `tools/install_phone.sh`. It often fails unattended (wireless debugging
+   - `app/` or `core/` (and no hold): `tools/install_phone.sh --build` (without `--build` it installs whatever old APK is lying around). It often fails unattended (wireless debugging
      drops); a failure goes in the digest, nothing more.
    - `desktop/`: `./desktop/install.sh`.
 4. `git worktree remove .worktrees/rb-<first id>` and `git branch -d rb/<first id>` (both refuse if anything is
