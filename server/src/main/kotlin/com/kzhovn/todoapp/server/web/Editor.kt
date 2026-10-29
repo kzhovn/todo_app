@@ -29,6 +29,8 @@ import com.kzhovn.todoapp.data.DueChoice
 import com.kzhovn.todoapp.data.SnoozeChoice
 import com.kzhovn.todoapp.data.folderTree
 import com.kzhovn.todoapp.data.isDoable
+import com.kzhovn.todoapp.data.canCompleteInEditor
+import com.kzhovn.todoapp.data.completeQuestion
 import com.kzhovn.todoapp.data.CHECK_IN_PRESETS
 import com.kzhovn.todoapp.data.MAX_CHECK_IN_DAYS
 import com.kzhovn.todoapp.data.nextCheckIn
@@ -483,6 +485,22 @@ private fun FlowContent.editorPanel(service: TaskService, v: EditorView) {
                         p(classes = "hint") { +Labels.uncheckedItems(unchecked) }
                         completeButton(true, Labels.MOVE_TO_NEW_LIST)
                         completeButton(false, Labels.COMPLETE_THEM_TOO)
+                    }
+                }
+            }
+            // Saves the form, then completes it; open subtasks ask first, as ticking it in a list does.
+            if (!isNew && t.canCompleteInEditor) {
+                fun completeButton(choice: String, label: String) = button(type = ButtonType.submit, classes = "complete-list") {
+                    attributes["form"] = formId; name = "complete"; value = choice; +label
+                }
+                val question = completeQuestion(t, service.activeDescendantCount(t.id))
+                if (question == null) completeButton("1", Labels.COMPLETE)
+                else details(classes = "pp complete-ask") {
+                    summary(classes = "complete-list") { +Labels.COMPLETE }
+                    div(classes = "pop") {
+                        p(classes = "hint") { +question.text }
+                        completeButton("complete", question.completeAll)
+                        completeButton("promote", question.moveOut)
                     }
                 }
             }

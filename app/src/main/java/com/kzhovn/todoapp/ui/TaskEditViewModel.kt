@@ -205,7 +205,16 @@ class TaskEditViewModel(
     fun decideComplete(moveOut: Boolean) {
         val id = completeDecision?.first ?: return
         completeDecision = null
-        act { repository.completeChoosing(id, moveOut, System.currentTimeMillis()) }
+        act { repository.completeChoosing(id, moveOut, System.currentTimeMillis()); if (id == taskId) onCompletedThis() }
+    }
+
+    // The editor's own Complete: asks about open subtasks first too; onDone once this task is complete.
+    private var onCompletedThis: () -> Unit = {}
+    fun completeThis(onDone: () -> Unit) = viewModelScope.launch {
+        onCompletedThis = onDone
+        val question = repository.completeQuestion(taskId)
+        if (question != null) completeDecision = taskId to question
+        else { repository.markComplete(taskId, System.currentTimeMillis()); onDone() }
     }
 
     fun deleteItem(item: Task) = act { repository.deleteTask(item) }

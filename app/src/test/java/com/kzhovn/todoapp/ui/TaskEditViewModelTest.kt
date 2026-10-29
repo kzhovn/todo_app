@@ -67,6 +67,27 @@ class TaskEditViewModelTest {
     }
 
     @Test
+    fun `the editor's Complete completes the task, asking about open subtasks first`() = runTest {
+        val plain = repository.createTask(Task(title = "Call bank"))
+        var done = false
+        TaskEditViewModel(repository, contexts, plain).completeThis { done = true }
+        advanceUntilIdle()
+        assertTrue(done && repository.getTask(plain)!!.isComplete)
+
+        val trip = repository.createTask(Task(title = "Trip"))
+        val pack = repository.createTask(Task(title = "Pack", parentId = trip))
+        val vm = TaskEditViewModel(repository, contexts, trip)
+        done = false
+        vm.completeThis { done = true }
+        advanceUntilIdle()
+        assertFalse(done || repository.getTask(trip)!!.isComplete)
+        assertEquals(trip, vm.completeDecision?.first)
+        vm.decideComplete(moveOut = false)
+        advanceUntilIdle()
+        assertTrue(done && repository.getTask(trip)!!.isComplete && repository.getTask(pack)!!.isComplete)
+    }
+
+    @Test
     fun `save with an existing id updates the task`() = runTest {
         val taskId = repository.createTask(Task(title = "Original"))
 

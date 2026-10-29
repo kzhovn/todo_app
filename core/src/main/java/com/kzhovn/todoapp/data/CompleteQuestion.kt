@@ -13,3 +13,6 @@ fun completeQuestion(task: Task, open: Int): CompleteQuestion? = when {
     task.type == TaskType.CHECKLIST -> CompleteQuestion(Labels.uncheckedItems(open), Labels.COMPLETE_THEM_TOO, Labels.MOVE_TO_NEW_LIST)
     else -> CompleteQuestion(Labels.activeSubtasks(open), Labels.COMPLETE_SUBTASKS_TOO, Labels.MOVE_SUBTASKS_OUT)
 }
+
+// The editor's Complete button. A checklist and a waiting item have their own (Complete list, Resolved).
+val Task.canCompleteInEditor: Boolean get() = (type == TaskType.TASK || type == TaskType.PROJECT) && !isComplete && !isTemplate

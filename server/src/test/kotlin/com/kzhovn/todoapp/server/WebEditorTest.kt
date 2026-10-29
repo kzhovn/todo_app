@@ -59,6 +59,26 @@ class WebEditorTest {
     }
 
     @Test
+    fun `the editor's Complete saves the form, then completes, asking about open subtasks`() = web {
+        val task = service.create(Task(title = "Call bank"))
+        assertTrue(client.get("/tasks/${task.id}").bodyAsText().contains(">${Labels.COMPLETE}<"))
+        client.submitForm("/tasks/${task.id}", parameters {
+            append("base", taskFields(task, emptySet(), emptySet()).toString()); append("title", "Call the bank"); append("type", "TASK"); append("complete", "1")
+        })
+        assertTrue(service.get(task.id)!!.let { it.isComplete && it.title == "Call the bank" })
+
+        val trip = service.create(Task(title = "Trip"))
+        val sub = service.create(Task(title = "Pack", parentId = trip.id))
+        assertTrue(client.get("/tasks/${trip.id}").bodyAsText().contains("1 active subtask"))
+        client.submitForm("/tasks/${trip.id}", parameters {
+            append("base", taskFields(trip, emptySet(), emptySet()).toString()); append("title", "Trip"); append("type", "TASK"); append("complete", "promote")
+        })
+        assertTrue(service.get(trip.id)!!.isComplete)
+        assertFalse(service.get(sub.id)!!.isComplete)
+        assertTrue(service.get(sub.id)!!.parentId != trip.id)
+    }
+
+    @Test
     fun `editing applies only what the form changed, keeping edits synced in meanwhile`() = web {
         val task = service.create(Task(title = "Water plants"))
         val base = taskFields(task, emptySet(), emptySet()).toString()

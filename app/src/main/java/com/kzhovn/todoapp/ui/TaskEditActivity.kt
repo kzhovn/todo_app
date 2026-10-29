@@ -135,10 +135,15 @@ class TaskEditActivity : ComponentActivity() {
             onPauseOrDispose { }
         }
 
+        // Complete saves any edits first (through Save's questions), then completes and closes.
+        var completeAfterSave by remember { mutableStateOf(false) }
+        val complete = {
+            vm.completeThis { scope.launch { PinnedTask.refresh(this@TaskEditActivity); finish() } }
+        }
         fun save(clearOn: List<Task> = emptyList(), fields: Set<com.kzhovn.todoapp.repository.InheritedField> = emptySet()) =
             vm.saveEdits(clearOn, fields) { savedId, _ ->
                 if (vm.isNew && pinned) PinnedTask.pin(this, savedId)
-                finish()
+                if (completeAfterSave) complete() else finish()
             }
 
         val onSave: () -> Unit = {
@@ -221,6 +226,7 @@ class TaskEditActivity : ComponentActivity() {
                     if (unchecked > 0) dialog = EditorDialog.UncheckedItems(unchecked)
                     else vm.completeChecklist(moveUncheckedToNewList = false) { finish() }
                 },
+                onComplete = { if (vm.isDirty() && vm.task.title.isNotBlank()) { completeAfterSave = true; onSave() } else complete() },
                 onSave = onSave
             )
         }
@@ -248,7 +254,7 @@ class TaskEditActivity : ComponentActivity() {
             is EditorDialog.UpdateSubtasks -> {
                 val (overriding, fields) = d.question
                 AlertDialog(
-                    onDismissRequest = close,
+                    onDismissRequest = { close(); completeAfterSave = false },
                     title = { Text(Labels.UPDATE_SUBTASKS_TOO) },
                     text = { Text(Labels.subtasksOverride(overriding.size, fields.joinToString(" and ") { it.label })) },
                     confirmButton = { Button(onClick = { close(); save(overriding, fields) }) { Text(Labels.UPDATE_SUBTASKS) } },

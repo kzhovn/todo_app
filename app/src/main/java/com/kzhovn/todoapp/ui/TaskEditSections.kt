@@ -2,6 +2,7 @@ package com.kzhovn.todoapp.ui
 
 import com.kzhovn.todoapp.data.DueDates
 import com.kzhovn.todoapp.data.isDoable
+import com.kzhovn.todoapp.data.canCompleteInEditor
 import com.kzhovn.todoapp.data.dueText
 import androidx.compose.ui.text.font.FontStyle
 import com.kzhovn.todoapp.data.resolvesText
@@ -464,7 +465,7 @@ internal fun PropertiesSection(vm: TaskEditViewModel, onPickFolder: () -> Unit, 
 }
 
 @Composable
-internal fun BottomBar(vm: TaskEditViewModel, onDelete: () -> Unit, onSaveAsTemplate: () -> Unit, onCompleteList: () -> Unit, onSave: () -> Unit) {
+internal fun BottomBar(vm: TaskEditViewModel, onDelete: () -> Unit, onSaveAsTemplate: () -> Unit, onCompleteList: () -> Unit, onComplete: () -> Unit, onSave: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = Labels.DELETE, tint = LedgerOverdue) }
@@ -473,6 +474,7 @@ internal fun BottomBar(vm: TaskEditViewModel, onDelete: () -> Unit, onSaveAsTemp
         Spacer(Modifier.weight(1f))
         // Checking the last item completes nothing; a checklist is completed here, on purpose (a template never is).
         if (vm.task.type == TaskType.CHECKLIST && !vm.isNew && !vm.task.isComplete && !vm.task.isTemplate) TextButton(onClick = onCompleteList) { Text(Labels.COMPLETE_LIST, color = LedgerAccent) }
+        if (vm.task.canCompleteInEditor && !vm.isNew) TextButton(onClick = onComplete, enabled = vm.isLoaded) { Text(Labels.COMPLETE, color = LedgerAccent) }
         // A waiting item is resolved here (Back still saves any edits).
         if (vm.task.type == TaskType.WAITING && !vm.isNew && !vm.task.isComplete) Button(
             onClick = { vm.task = vm.task.completed(System.currentTimeMillis()); onSave() },

@@ -341,6 +341,7 @@ private suspend fun RoutingContext.saveTask(service: TaskService, id: Long?) {
     if (inherit == "update") service.clearInherited(overriding, changed)
     if (needsFirstStep) service.addTyped(firstStep, under = savedId)
     if (params["resolve"] != null) service.complete(savedId)
+    params["complete"]?.let { service.completeOrDecide(savedId, it) }
     if (id == null && params["pin"] != null) service.pin(savedId)
     // A new checklist's lines are its items (see checklistItem); a task's, its subtasks.
     newSubtasks.forEach { service.addTyped(it, under = savedId) } // a new checklist's lines are its items (addTyped)
