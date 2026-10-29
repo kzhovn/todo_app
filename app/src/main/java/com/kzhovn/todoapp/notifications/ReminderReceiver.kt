@@ -13,6 +13,7 @@ import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.isTimedWait
 import com.kzhovn.todoapp.repository.stepAfter
+import com.kzhovn.todoapp.ui.CompleteAskActivity
 import com.kzhovn.todoapp.ui.TaskEditActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,11 @@ class ReminderReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_notification)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
+        // CompleteAskActivity asks about open subtasks first, and clears this notification.
+        if (wait == null) builder.addAction(0, Labels.COMPLETE, PendingIntent.getActivity(
+            context, 0, CompleteAskActivity.intent(context, taskId).setData(taskDeepLinkUri(taskId)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ))
         wait?.let { (w, all) ->
             val next = stepAfter(w, all)
             builder.setContentText(listOfNotNull(all.firstOrNull { it.id == w.parentId }?.title, next?.let { Labels.nextStep(it.title) }).joinToString(" · "))

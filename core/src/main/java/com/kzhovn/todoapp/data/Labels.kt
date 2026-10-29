@@ -340,6 +340,7 @@ object Labels {
     const val CLEAR_CHECKED = "Clear checked"
     const val UNCHECK_ALL = "Uncheck all"
     const val COMPLETE_LIST = "Complete list"
+    const val COMPLETE = "Complete"
     const val MOVE_TO_NEW_LIST = "Move them to a new list"
     const val COMPLETE_THEM_TOO = "Complete them too"
     // Templates (see Templates.kt)
