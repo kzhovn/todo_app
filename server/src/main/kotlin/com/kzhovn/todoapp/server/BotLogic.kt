@@ -1,7 +1,7 @@
 package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.data.DueDates
-import com.kzhovn.todoapp.data.DAY_MS
+import com.kzhovn.todoapp.data.zoned
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.checklistItems
 import com.kzhovn.todoapp.data.Labels
@@ -20,8 +20,7 @@ const val DONE = "✅"
 const val DELETE = "❌"
 const val STAR = "⭐"
 const val MOVE_OUT = "🔽" // on a nudge: unstar the task; on a subtasks question: move them out (no variation selector, so reactions match)
-private const val NUDGE_AFTER = 3 * DAY_MS
-private const val NUDGE_SLACK = 60L * 60 * 1000
+private const val NUDGE_AFTER_DAYS = 3
 val NOTHING = "🎉 ${Labels.NOTHING_HERE} 🎉"
 
 // The syntax lines are quick add's own list (Labels.QUICK_ADD_SYNTAX), the one the phone's drawer and the
@@ -43,7 +42,7 @@ Editing the message updates the task; deleting it deletes the task.
 Tap an item's emoji to complete it (un-tap to undo). One with open subtasks asks first: ✅ completes them too, 🔽 moves them out.
 
 **Nudges**
-With the morning digest, anything in Doing for 3+ days gets a message (again every 3 days):
+With the morning digest, anything in Doing for 3+ days gets a message (again every 3 days; a day its contexts are off all of, like a weekend for work hours, doesn't count):
 🔽 moves it out (unstars it); reply with `-- step` lines to break it into subtasks.
 """.trimIndent()
 // A title as typed: its `*`, `_` or `~~` shown, not read as Discord formatting (which would also break a done
@@ -173,10 +172,12 @@ class BotLogic(private val service: TaskService, private val store: Store) {
 
     // Run with each morning digest. A task counts as entering Doing at the first digest that sees it
     // there (leaving resets it); it's nudged once it's been there 3 days, then every 3 days after.
-    // Contexts don't count as leaving: the digest's 8am isn't work hours, or home. Days are digest to
-    // digest, and a digest can fire a few ms earlier than the last, hence the slack.
+    // Contexts don't count as leaving: the digest's 8am isn't work hours, or home. But a day its contexts are
+    // off all of (a weekend, for work hours) isn't counted, and brings no nudge.
     fun dueNudges(): List<Pair<Task, Int>> = store.transaction {
         val now = service.now()
+        val today = zoned(now).toLocalDate()
+        val off = service.contextsOffAllDay()
         val doing = service.doingIgnoringContexts().associateBy { it.id }
         val since = store.valuesWithPrefix("doingSince:").mapKeys { it.key.removePrefix("doingSince:").toLong() }
         since.keys.filter { it !in doing }.forEach {
@@ -185,10 +186,14 @@ class BotLogic(private val service: TaskService, private val store: Store) {
         }
         doing.values.mapNotNull { task ->
             val entered = since[task.id]?.toLong() ?: now.also { store.setValue("doingSince:${task.id}", it.toString()) }
+            if (off(task, today)) return@mapNotNull null
+            // The days from `from`'s up to yesterday that count.
+            fun daysSince(from: Long) = generateSequence(zoned(from).toLocalDate()) { it.plusDays(1) }
+                .takeWhile { it < today }.count { !off(task, it) }
             val lastNudge = store.getValue("nudged:${task.id}")?.toLong() ?: entered
-            if (now - lastNudge < NUDGE_AFTER - NUDGE_SLACK) return@mapNotNull null
+            if (daysSince(lastNudge) < NUDGE_AFTER_DAYS) return@mapNotNull null
             store.setValue("nudged:${task.id}", now.toString())
-            task to ((now - entered + NUDGE_SLACK) / DAY_MS).toInt()
+            task to daysSince(entered)
         }
     }
 

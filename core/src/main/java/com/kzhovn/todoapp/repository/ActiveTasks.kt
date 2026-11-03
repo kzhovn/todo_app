@@ -24,6 +24,7 @@ import com.kzhovn.todoapp.data.walkParentChain
 import com.kzhovn.todoapp.data.zoned
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.openByContext
+import java.time.LocalDate
 
 // Shared by every Active/Doing caller (app, widget, server) so all agree on "now" in the default timezone.
 fun minuteOfDay(epochMillis: Long): Int = zoned(epochMillis).let { it.hour * 60 + it.minute }
@@ -175,6 +176,19 @@ private fun inWindow(w: ContextTimeWindow, currentMinuteOfDay: Int, todayMask: I
         }
 
 fun contextHolds(ctx: TaskContext, windows: List<ContextTimeWindow>, now: Long): Boolean = contextHolds(ctx, windows, minuteOfDay(now), dayOfWeekMask(now))
+
+// Whether a task's contexts are off all of `day`: one is a time context (not switched by hand) with no window
+// touching it, counting one that spans midnight from the day before. Off for part of the day isn't. The nudges
+// don't count such days.
+fun offAllDay(contextIds: Set<Long>, contexts: Map<Long, TaskContext>, windows: Map<Long, List<ContextTimeWindow>>, day: LocalDate): Boolean {
+    val bit = 1 shl (day.dayOfWeek.value % 7)
+    val dayBefore = 1 shl (day.dayOfWeek.value - 1)
+    return contextIds.any { id ->
+        contexts[id]?.let { it.type == ContextType.TIME && it.forced == null } == true && windows[id].orEmpty().none { w ->
+            w.daysMask and bit != 0 || (w.windowEndMinute < w.windowStartMinute && w.daysMask and dayBefore != 0)
+        }
+    }
+}
 
 // A context as its menus show it (the phone's @ menu and side menu, the web's sidebar): its open tasks, and
 // whether it holds now.

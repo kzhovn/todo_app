@@ -509,6 +509,25 @@ class ServerTest {
     }
 
     @Test
+    fun `days a task's contexts are off all of don't count toward a nudge, and bring none`() {
+        val weekdays = 0b0111110
+        val work = service.saveContext(
+            com.kzhovn.todoapp.data.TaskContext(name = "work", type = com.kzhovn.todoapp.data.ContextType.TIME),
+            listOf(com.kzhovn.todoapp.data.ContextTimeWindow(contextId = 0, windowStartMinute = 9 * 60, windowEndMinute = 17 * 60, daysMask = weekdays))
+        )
+        fun at(day: Int) = java.time.LocalDate.of(2026, 11, day).atTime(8, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        now = at(5) // Thursday
+        service.create(Task(title = "Bug", isStarred = true), contextIds = setOf(work.id))
+        assertTrue(logic.dueNudges().isEmpty())
+        now = at(7) // Saturday: Thu and Fri count, but no nudge on a weekend
+        assertTrue(logic.dueNudges().isEmpty())
+        now = at(9) // Monday: still only Thu and Fri
+        assertTrue(logic.dueNudges().isEmpty())
+        now = at(10)
+        assertEquals(listOf("Bug" to 3), logic.dueNudges().map { (t, d) -> t.title to d })
+    }
+
+    @Test
     fun `deleting the source message soft-deletes the task`() {
         logic.onAdd(1L, "u", "-- call mom")
         logic.onDelete(1L)

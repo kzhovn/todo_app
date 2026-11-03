@@ -53,6 +53,9 @@ import com.kzhovn.todoapp.data.planMoveItem
 import com.kzhovn.todoapp.data.splitItems
 import com.kzhovn.todoapp.repository.urgentFirst
 import com.kzhovn.todoapp.repository.computeActiveIgnoringContexts
+import com.kzhovn.todoapp.repository.offAllDay
+import com.kzhovn.todoapp.data.resolveEffective
+import java.time.LocalDate
 import com.kzhovn.todoapp.data.ContextTimeWindow
 import com.kzhovn.todoapp.data.ContextType
 import com.kzhovn.todoapp.data.DEFAULT_ROLLOVER_HOUR
@@ -266,6 +269,16 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
     // Doing as if every context were on: the nudges' view, so a task that drops out of Doing overnight
     // (a work-hours context, being away from home) still counts as sitting there.
     fun doingIgnoringContexts(): List<Task> = filterDoing(activeIgnoringContexts(), clock(), dueDates())
+
+    // For the nudges: whether a task's contexts (its own or inherited) are off all of a day (see offAllDay).
+    fun contextsOffAllDay(): (Task, LocalDate) -> Boolean {
+        val byId = tasks().associateBy { it.id }
+        val byTask = contextIdsByTask()
+        val contextRows = store.all(CONTEXTS).filterNot { it.isDeleted }
+        val contexts = contextRows.associate { it.id to it.toContext() }
+        val windows = contextRows.associate { it.id to it.timeWindows() }
+        return { task, day -> offAllDay(resolveEffective(task, byId, byTask).effectiveContextIds, contexts, windows, day) }
+    }
 
     fun activeIgnoringContexts(): List<Task> = computeActiveIgnoringContexts(tasks(), dependencyEdges(), clock())
 
