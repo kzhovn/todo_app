@@ -20,6 +20,7 @@ import com.kzhovn.todoapp.data.LinkKind
 import com.kzhovn.todoapp.data.linkCandidates
 import com.kzhovn.todoapp.data.nearbyFirst
 import com.kzhovn.todoapp.data.itemsIn
+import com.kzhovn.todoapp.data.SectionFold
 import com.kzhovn.todoapp.data.MAX_CHECK_IN_DAYS
 import com.kzhovn.todoapp.data.nextCheckIn
 import com.kzhovn.todoapp.data.moveOutFolderId
@@ -72,7 +73,7 @@ fun Route.editorRoutes(service: TaskService) {
         val state = call.taskId()?.let(service::editState) ?: return@get call.respond(HttpStatusCode.NotFound)
         val recurrence = recurrenceSelectionFromTask(state.task.recurrenceType, state.task.recurrenceRule)
         val focusAdd = call.request.queryParameters["add"] != null
-        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd)) }
+        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd, checkedHidden = call.checkedHiddenIds())) }
     }
 
     // A blank editor, like the phone's "+ Project" / "+ Folder". Made from a folder's view, it goes in
@@ -234,7 +235,7 @@ fun Route.editorRoutes(service: TaskService) {
         // The field stays open (and focused) for the next one.
         call.respondSubtasks(service, id, focusAddItem = into == null, addingTo = into?.id)
     }
-    // A checklist's sections: add one, fold one (per browser, with the All tree's folds), rename, check all,
+    // A checklist's sections: add one, cycle its fold (per browser, the folds with the All tree's), rename, check all,
     // uncheck all. Deleting one is a subtask's delete (with Undo).
     post("/tasks/{id}/sections") {
         val id = call.taskId() ?: return@post
@@ -245,7 +246,12 @@ fun Route.editorRoutes(service: TaskService) {
         val id = call.taskId() ?: return@post
         val sec = call.parameters["sec"]?.toLongOrNull()?.let(service::get)?.takeIf { it.type == TaskType.SECTION && it.parentId == id } ?: return@post call.respondSubtasks(service, id)
         when (call.parameters["action"]) {
-            "fold" -> call.toggleCollapsed(sec.id)
+            "fold" -> {
+                val fold = SectionFold.of(sec.id, call.collapsedIds(), call.checkedHiddenIds())
+                val next = fold.next(hasChecked = itemsIn(sec.id, service.tasks()).any { it.isComplete })
+                if ((fold == SectionFold.FOLDED) != (next == SectionFold.FOLDED)) call.toggleCollapsed(sec.id)
+                if ((fold == SectionFold.CHECKED_HIDDEN) != (next == SectionFold.CHECKED_HIDDEN)) call.toggleCheckedHidden(sec.id)
+            }
             "rename" -> call.receiveParameters()["text"]?.takeIf { it.isNotBlank() }?.let { name -> service.update(sec.id) { it.copy(title = name.trim()) } }
             "check" -> service.checkAll(sec.id)
             "uncheck" -> service.uncheckAll(sec.id)
@@ -308,7 +314,7 @@ private suspend fun RoutingContext.saveTask(service: TaskService, id: Long?) {
     val newSubtasks = params["newSubtasks"].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
     val newDep = params["newDep"]?.trim().orEmpty()
     val newDependent = params["newDependent"]?.trim().orEmpty()
-    val view = EditorView(mode, call.listData(service, mode, selected = id), form, recurrence, base.encode(), firstStep = firstStep, newSubtasks = params["newSubtasks"].orEmpty(), newDep = newDep, newDependent = newDependent, pin = params["pin"] != null)
+    val view = EditorView(mode, call.listData(service, mode, selected = id), form, recurrence, base.encode(), firstStep = firstStep, newSubtasks = params["newSubtasks"].orEmpty(), newDep = newDep, newDependent = newDependent, pin = params["pin"] != null, checkedHidden = call.checkedHiddenIds())
     suspend fun reshow(v: EditorView) = call.respondHtml { editorPage(service, v) }
 
     if (form.task.title.isBlank()) return reshow(view.copy(error = "A title is required."))
@@ -352,7 +358,7 @@ private suspend fun RoutingContext.saveTask(service: TaskService, id: Long?) {
 // `toast`: an out-of-band #toast to go with it.
 private suspend fun io.ktor.server.application.ApplicationCall.respondSubtasks(
     service: TaskService, id: Long, focusAddItem: Boolean = false, kind: String = "subtask", addingTo: Long? = null, toast: (DIV.() -> Unit)? = null
-) = respondText(createHTML().div { relatedSection(service, id, mode(), focusAddItem, kind, collapsedIds(), addingTo) } + toast?.let { createHTML().div(block = it) }.orEmpty(), ContentType.Text.Html)
+) = respondText(createHTML().div { relatedSection(service, id, mode(), focusAddItem, kind, collapsedIds(), addingTo, checkedHiddenIds()) } + toast?.let { createHTML().div(block = it) }.orEmpty(), ContentType.Text.Html)
 
 // "Deleted 3 checked items · Undo" after Clear checked.
 private fun DIV.clearedToast(checklistId: Long, count: Int, deletedAt: Long, mode: ListMode) {

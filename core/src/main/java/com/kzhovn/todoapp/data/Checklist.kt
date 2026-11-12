@@ -24,6 +24,28 @@ fun checklistGroups(checklistId: Long, all: Collection<Task>): List<Pair<Task?, 
         sections.map { s -> s to all.filter { it.parentId == s.id }.sortedWith(ChecklistItemOrder) }
 }
 
+// A section heading's fold, in the editor: tapping it cycles open → checked hidden → folded → open, skipping
+// checked hidden while there's nothing checked to hide. Each client keeps the folded and the checked-hidden ids.
+enum class SectionFold {
+    OPEN, CHECKED_HIDDEN, FOLDED;
+
+    fun next(hasChecked: Boolean): SectionFold = when (this) {
+        OPEN -> if (hasChecked) CHECKED_HIDDEN else FOLDED
+        CHECKED_HIDDEN -> FOLDED
+        FOLDED -> OPEN
+    }
+
+    fun shows(item: Task): Boolean = this == OPEN || (this == CHECKED_HIDDEN && !item.isComplete)
+
+    companion object {
+        fun of(sectionId: Long, folded: Set<Long>, checkedHidden: Set<Long>): SectionFold = when (sectionId) {
+            in folded -> FOLDED
+            in checkedHidden -> CHECKED_HIDDEN
+            else -> OPEN
+        }
+    }
+}
+
 // Every item, its sections' too, in that order.
 fun checklistItems(checklistId: Long, all: Collection<Task>): List<Task> = checklistGroups(checklistId, all).flatMap { it.second }
 

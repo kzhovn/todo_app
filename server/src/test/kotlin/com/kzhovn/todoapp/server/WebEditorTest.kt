@@ -47,6 +47,21 @@ class WebEditorTest {
     }
 
     @Test
+    fun `a section's fold cycles open, checked hidden, folded`() = web {
+        service.quickAdd("packing [clothes: socks, sandals]", fromDoing = false)
+        val list = service.tasks().single { it.type == TaskType.CHECKLIST }
+        val clothes = service.tasks().single { it.type == TaskType.SECTION }
+        service.update(service.tasks().single { it.title == "sandals" }.id) { it.copy(isComplete = true) }
+        val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
+        val hidden = browser.post("/tasks/${list.id}/sections/${clothes.id}/fold").bodyAsText()
+        assertTrue(hidden.contains(">socks") && !hidden.contains(">sandals") && hidden.contains(Labels.checkedHidden(1)))
+        val folded = browser.post("/tasks/${list.id}/sections/${clothes.id}/fold").bodyAsText()
+        assertFalse(folded.contains(">socks"))
+        val open = browser.post("/tasks/${list.id}/sections/${clothes.id}/fold").bodyAsText()
+        assertTrue(open.contains(">socks") && open.contains(">sandals"))
+    }
+
+    @Test
     fun `ticking a subtask with open subtasks in the editor asks first`() = web {
         val parent = service.create(Task(title = "Trip"))
         val sub = service.create(Task(title = "Buy canisters", parentId = parent.id))

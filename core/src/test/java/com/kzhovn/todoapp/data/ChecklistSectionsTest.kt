@@ -31,6 +31,16 @@ class ChecklistSectionsTest {
         assertEquals(emptyList<Task>(), computeActiveTasks(all, emptyMap(), emptyList(), emptyList(), emptyList(), now).filter { it.id != 1L })
     }
 
+    @Test fun `a section's fold cycles through checked hidden, skipping it with nothing checked`() {
+        assertEquals(SectionFold.CHECKED_HIDDEN, SectionFold.OPEN.next(hasChecked = true))
+        assertEquals(SectionFold.FOLDED, SectionFold.OPEN.next(hasChecked = false))
+        assertEquals(SectionFold.FOLDED, SectionFold.CHECKED_HIDDEN.next(hasChecked = true))
+        assertEquals(SectionFold.OPEN, SectionFold.FOLDED.next(hasChecked = true))
+        val hidden = SectionFold.of(3, folded = emptySet(), checkedHidden = setOf(3L))
+        assertEquals(listOf(socks), listOf(socks, sandals).filter(hidden::shows))
+        assertEquals(SectionFold.FOLDED, SectionFold.of(3, folded = setOf(3L), checkedHidden = setOf(3L)))
+    }
+
     @Test fun `check all and uncheck all work on one section`() {
         val checked = planCheckAll(all, emptyMap(), 3, now).applyTo(all)
         assertTrue(checked.single { it.id == 4L }.isComplete)

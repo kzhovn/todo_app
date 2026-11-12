@@ -12,6 +12,7 @@ import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.subtaskCounts
 import com.kzhovn.todoapp.data.LinkKind
 import com.kzhovn.todoapp.data.checklistGroups
+import com.kzhovn.todoapp.data.SectionFold
 import com.kzhovn.todoapp.data.moveOutFolderId
 import com.kzhovn.todoapp.server.TaskService
 import com.kzhovn.todoapp.sync.dependsOn
@@ -44,9 +45,9 @@ private fun FlowContent.kindTag(kind: String) =
 // it), each added or unlinked at once via htmx. Filled into a div by the caller so the fragment's
 // root is #related, which htmx swaps.
 // focusAddItem: after adding items, the new field is focused again, for typing a list in one go.
-// `folded`: the checklist sections folded in this browser (the All tree's folds cookie).
-// `addingTo`: the section whose + is open (its add field under its heading).
-fun DIV.relatedSection(service: TaskService, id: Long, mode: ListMode, focusAddItem: Boolean = false, addKind: String = "subtask", folded: Set<Long> = emptySet(), addingTo: Long? = null) {
+// `folded`: the checklist sections folded in this browser (the All tree's folds cookie); `checkedHidden`: those
+// showing only unchecked items. `addingTo`: the section whose + is open (its add field under its heading).
+fun DIV.relatedSection(service: TaskService, id: Long, mode: ListMode, focusAddItem: Boolean = false, addKind: String = "subtask", folded: Set<Long> = emptySet(), addingTo: Long? = null, checkedHidden: Set<Long> = emptySet()) {
     this.id = "related"
     classes = setOf("related")
     val all = service.tasksAround(id)
@@ -109,14 +110,17 @@ fun DIV.relatedSection(service: TaskService, id: Long, mode: ListMode, focusAddI
             textInput(name = "text") { this.placeholder = placeholder; attributes["autocomplete"] = "off"; if (focus) autoFocus = true }
         }
         if (groups.any { it.first != null || it.second.isNotEmpty() }) div(classes = "items") { groups.forEach { (section, sectionItems) ->
-            val isFolded = section != null && section.id in folded
+            val fold = section?.let { SectionFold.of(it.id, folded, checkedHidden) } ?: SectionFold.OPEN
+            val isFolded = fold == SectionFold.FOLDED
             section?.let { sec ->
                 div(classes = if (isFolded) "rel-row sub section-head folded" else "rel-row sub section-head") {
                     attributes["data-sub"] = sec.id.toString()
                     attributes["data-task"] = id.toString()
                     button(classes = "fold") { htmx("/tasks/$id/sections/${sec.id}/fold?mode=$m"); attributes["aria-label"] = if (isFolded) "Expand" else "Collapse"; +(if (isFolded) "▸" else "▾") }
                     span(classes = "section-title") { +sec.title }
-                    counts[sec.id]?.let { (done, total) -> span(classes = "tail") { +" $done/$total" } }
+                    counts[sec.id]?.let { (done, total) ->
+                        span(classes = "tail") { +" $done/$total"; if (fold == SectionFold.CHECKED_HIDDEN && done > 0) +" · ${Labels.checkedHidden(done)}" }
+                    }
                     button(classes = "section-add") { htmx("/tasks/$id/sections/${sec.id}/adding?mode=$m"); attributes["aria-label"] = Labels.addTo(sec.title); attributes["title"] = Labels.addTo(sec.title); +"+" }
                     // The rest opens on right-click (app.js), as a row's menu does.
                     details(classes = "pp section-menu") {
@@ -135,7 +139,7 @@ fun DIV.relatedSection(service: TaskService, id: Long, mode: ListMode, focusAddI
             }
             if (section != null && section.id == addingTo) addForm(Labels.addTo(section.title), section, focus = true)
             if (!isFolded) {
-                sectionItems.forEach { item ->
+                sectionItems.filter(fold::shows).forEach { item ->
                     childRow(item, inSection = section != null) {
                         button(classes = "unlink") { htmx("/tasks/$id/subtasks/${item.id}/delete?mode=$m"); attributes["aria-label"] = Labels.DELETE; +"✕" }
                     }

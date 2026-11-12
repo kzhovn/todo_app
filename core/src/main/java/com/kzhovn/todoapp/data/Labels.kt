@@ -374,6 +374,8 @@ object Labels {
     fun addTo(section: String) = "+ Add to $section"
     fun checkAllIn(section: String) = "Check all in $section"
     fun uncheckAllIn(section: String) = "Uncheck all in $section"
+    // A section heading's tail while its checked items are hidden (SectionFold.CHECKED_HIDDEN).
+    fun checkedHidden(count: Int) = "$count checked hidden"
     fun uncheckedItems(count: Int) = "$count item${if (count == 1) " isn't" else "s aren't"} checked."
     fun clearChecked(count: Int) = "Delete $count checked item${if (count == 1) "" else "s"}?"
 

@@ -17,6 +17,11 @@ class OutlinerPreferences(private val context: Context) {
     suspend fun setCollapsed(folderId: Long, collapsed: Boolean) = set(collapsedKey, folderId, collapsed)
     suspend fun collapsedIds(): Set<Long> = ids(collapsedKey)
 
+    // Checklist sections showing only their unchecked items, in the editor (SectionFold.CHECKED_HIDDEN).
+    private val checkedHiddenKey = stringSetPreferencesKey("checked_hidden_sections")
+    suspend fun setCheckedHidden(sectionId: Long, hidden: Boolean) = set(checkedHiddenKey, sectionId, hidden)
+    suspend fun checkedHiddenIds(): Set<Long> = ids(checkedHiddenKey)
+
     suspend fun setSectionFolded(folderId: Long, folded: Boolean) = set(foldedSectionsKey, folderId, folded)
     suspend fun foldedSectionIds(): Set<Long> = ids(foldedSectionsKey)
 

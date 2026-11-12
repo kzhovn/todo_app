@@ -309,6 +309,11 @@ private fun ApplicationCall.ids(cookie: IdCookie): Set<Long> = attributes.getOrN
 internal fun ApplicationCall.collapsedIds(): Set<Long> = ids(COLLAPSED)
 internal fun ApplicationCall.toggleCollapsed(id: Long) = toggleIn(COLLAPSED, id)
 
+// A checklist's sections showing only unchecked items in the editor (SectionFold.CHECKED_HIDDEN), for a year.
+private val CHECKED_HIDDEN = IdCookie("checked_hidden", maxAge = 365 * 24 * 3600)
+internal fun ApplicationCall.checkedHiddenIds(): Set<Long> = ids(CHECKED_HIDDEN)
+internal fun ApplicationCall.toggleCheckedHidden(id: Long) = toggleIn(CHECKED_HIDDEN, id)
+
 private fun ApplicationCall.toggleIn(cookie: IdCookie, id: Long) {
     val ids = ids(cookie).let { if (id in it) it - id else it + id }
     attributes.put(cookie.override, ids)

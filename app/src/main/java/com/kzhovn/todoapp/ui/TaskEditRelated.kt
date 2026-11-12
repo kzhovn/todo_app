@@ -7,6 +7,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ChevronRight
+import com.kzhovn.todoapp.data.SectionFold
 import com.kzhovn.todoapp.data.checklistGroups
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +90,7 @@ import com.kzhovn.todoapp.ui.theme.LedgerUpSoft
 // The task editor's lists of other tasks: a checklist's items, and the related tasks (subtasks, prerequisites, dependents).
 
 // A checklist's items: loose ones, then its sections (Clothes, Winter), each a compact heading with its own
-// items, count and fold (stored as the All tree's folds are, per device). Items are rows like the subtasks:
+// items, count and fold (open, checked hidden or folded; per device, the folds with the All tree's). Items are rows like the subtasks:
 // tap to open (and edit), press and hold to drag (across sections too, see planMoveItem), ✕ deletes (with
 // undo). A heading's + opens an add field for that section, under it; the list's own add field and
 // "+ Add section" come last.
@@ -100,17 +101,25 @@ internal fun ItemsSection(vm: TaskEditViewModel, openTask: (Long) -> Unit, onCle
     val prefs = remember { OutlinerPreferences(context) }
     val scope = rememberCoroutineScope()
     var folded by remember { mutableStateOf(emptySet<Long>()) }
-    LaunchedEffect(Unit) { folded = prefs.collapsedIds() }
+    var checkedHidden by remember { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(Unit) { folded = prefs.collapsedIds(); checkedHidden = prefs.checkedHiddenIds() }
+    fun foldOf(sectionId: Long) = SectionFold.of(sectionId, folded, checkedHidden)
+    fun setFold(sectionId: Long, fold: SectionFold) {
+        folded = if (fold == SectionFold.FOLDED) folded + sectionId else folded - sectionId
+        checkedHidden = if (fold == SectionFold.CHECKED_HIDDEN) checkedHidden + sectionId else checkedHidden - sectionId
+        scope.launch { prefs.setCollapsed(sectionId, fold == SectionFold.FOLDED); prefs.setCheckedHidden(sectionId, fold == SectionFold.CHECKED_HIDDEN) }
+    }
     val groups = remember(vm.allTasks, vm.taskId) { if (vm.isNew) emptyList() else checklistGroups(vm.taskId, vm.allTasks) }
-    val rows = groups.flatMap { (section, items) -> listOfNotNull(section) + if (section != null && section.id in folded) emptyList() else items }
+    val itemsOf = groups.mapNotNull { (section, items) -> section?.let { it.id to items } }.toMap()
+    val rows = groups.flatMap { (section, items) -> listOfNotNull(section) + if (section == null) items else items.filter(foldOf(section.id)::shows) }
     var addingTo by remember { mutableStateOf<Long?>(null) } // the section whose + is open
     var naming by remember { mutableStateOf<Task?>(null) } // a section being renamed; a blank one: a new section
     var name by remember { mutableStateOf("") }
     ReorderableRows(rows, vm::moveSubtask, canDrag = { it.type != TaskType.SECTION }) { t, dragModifier ->
         if (t.type == TaskType.SECTION) SectionHeading(
-            t, vm.subtaskCounts[t.id], isFolded = t.id in folded,
-            onFold = { val fold = t.id !in folded; folded = if (fold) folded + t.id else folded - t.id; scope.launch { prefs.setCollapsed(t.id, fold) } },
-            onAdd = { addingTo = if (addingTo == t.id) null else t.id; if (t.id in folded) { folded = folded - t.id; scope.launch { prefs.setCollapsed(t.id, false) } } },
+            t, vm.subtaskCounts[t.id], fold = foldOf(t.id),
+            onFold = { setFold(t.id, foldOf(t.id).next(hasChecked = itemsOf[t.id].orEmpty().any { it.isComplete })) },
+            onAdd = { addingTo = if (addingTo == t.id) null else t.id; if (t.id in folded) setFold(t.id, SectionFold.OPEN) },
             onRename = { naming = t; name = t.title }, onCheckAll = { vm.checkAllIn(t.id) }, onUncheckAll = { vm.uncheckAllIn(t.id) }, onDelete = { vm.deleteItem(t) },
             modifier = dragModifier
         ) else RelatedRow(
@@ -142,19 +151,23 @@ internal fun ItemsSection(vm: TaskEditViewModel, openTask: (Long) -> Unit, onCle
     }
 }
 
-// A section's compact heading: fold arrow, name, "2/5" (tap to fold), and + to add to it. Press and hold it for
-// rename, check all, uncheck all, delete.
+// A section's compact heading: fold arrow, name, "2/5" (tap to cycle its SectionFold), and + to add to it.
+// Press and hold it for rename, check all, uncheck all, delete.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SectionHeading(
-    section: Task, counts: Pair<Int, Int>?, isFolded: Boolean, onFold: () -> Unit, onAdd: () -> Unit,
+    section: Task, counts: Pair<Int, Int>?, fold: SectionFold, onFold: () -> Unit, onAdd: () -> Unit,
     onRename: () -> Unit, onCheckAll: () -> Unit, onUncheckAll: () -> Unit, onDelete: () -> Unit, modifier: Modifier
 ) {
     var menu by remember { mutableStateOf(false) }
+    val isFolded = fold == SectionFold.FOLDED
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().heightIn(min = 32.dp).combinedClickable(onClick = onFold, onLongClick = { menu = true })) {
         Icon(if (isFolded) Icons.Filled.ChevronRight else Icons.Filled.ExpandMore, contentDescription = if (isFolded) "Expand" else "Collapse", tint = LedgerMuted, modifier = Modifier.size(28.dp).padding(6.dp))
         Text(section.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (isFolded) LedgerMuted else LedgerInk)
-        counts?.let { (done, total) -> Text("$done/$total", fontSize = 11.sp, color = LedgerMuted, modifier = Modifier.padding(start = 6.dp)) }
+        counts?.let { (done, total) ->
+            val tail = if (fold == SectionFold.CHECKED_HIDDEN && done > 0) "$done/$total · ${Labels.checkedHidden(done)}" else "$done/$total"
+            Text(tail, fontSize = 11.sp, color = LedgerMuted, modifier = Modifier.padding(start = 6.dp))
+        }
         Spacer(Modifier.weight(1f))
         Box {
             IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = Labels.addTo(section.title), tint = LedgerAccent, modifier = Modifier.size(18.dp)) }
