@@ -310,7 +310,7 @@ private fun DateChip(activity: Activity, label: String, icon: ImageVector, value
 @Composable
 private fun QuickDateMenu(expanded: Boolean, label: String, choices: List<DateChoice>, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = LedgerSearchBackground) {
-        Column(Modifier.width(236.dp)) {
+        Column(Modifier.width(276.dp)) {
             Text(label, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
             DateTiles(choices) { onDismiss(); onPick(it) }
         }

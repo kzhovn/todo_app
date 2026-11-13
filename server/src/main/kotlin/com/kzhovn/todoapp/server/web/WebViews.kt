@@ -469,14 +469,14 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
             waitingMenu(task)
         } else details(classes = "more") {
             summary { attributes["aria-label"] = "Snooze"; +"⋯" }
-            // "Snooze" over three equal tiles, like the app's row menu.
+            // "Snooze" over equal tiles, like the app's row menu.
             div(classes = "menu") {
                 div(classes = "menu-label") { +Labels.SNOOZE }
                 div(classes = "tiles") {
                     SnoozeChoice.entries.forEach { c ->
                         button(classes = "tile") {
                             hx("post", "/tasks/${task.id}/snooze?until=${c.name.lowercase()}&mode=$mode")
-                            icon(when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.WEEK -> Icon.DATE_RANGE }, "")
+                            icon(when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.SIX_HOURS -> Icon.TWILIGHT; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.WEEK -> Icon.DATE_RANGE }, "")
                             span { +c.label }
                         }
                     }

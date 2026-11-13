@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.BorderStroke
@@ -343,7 +344,7 @@ internal fun TaskRowMenu(task: Task, expanded: Boolean, onDismiss: () -> Unit, o
         if (task.type == TaskType.WAITING) MenuRow(Labels.FOLLOW_UP, Icons.Filled.Add) {
             onDismiss()
             context.startActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.EXTRA_TEXT, Labels.followUp(task.title)))
-        } else Column(Modifier.width(276.dp)) {
+        } else Column(Modifier.width(300.dp)) {
             Text(Labels.SNOOZE, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
             // Equal tiles lined up with the rows' icons below; "After…" lists today's and tomorrow's events under them.
             val events = remember(expanded) { snoozeEvents(CalendarCache.shownEvents(context), System.currentTimeMillis()) }
@@ -395,7 +396,7 @@ class DateChoice(val label: String, val icon: ImageVector, val at: (now: Long) -
 
 // Snoozing (or setting a start): see SnoozeChoice (shared with the web).
 fun snoozeChoices(rolloverHour: Int) = SnoozeChoice.entries.map { c ->
-    DateChoice(c.label, when (c) { SnoozeChoice.HOUR -> Icons.Filled.Schedule; SnoozeChoice.TOMORROW -> Icons.Filled.Bedtime; SnoozeChoice.WEEK -> Icons.Filled.DateRange }) { c.at(it, rolloverHour) }
+    DateChoice(c.label, when (c) { SnoozeChoice.HOUR -> Icons.Filled.Schedule; SnoozeChoice.SIX_HOURS -> Icons.Filled.WbTwilight; SnoozeChoice.TOMORROW -> Icons.Filled.Bedtime; SnoozeChoice.WEEK -> Icons.Filled.DateRange }) { c.at(it, rolloverHour) }
 }
 
 // `after`: the snooze menu's "After…" tile (an event to snooze till), when there's one to pick.

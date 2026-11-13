@@ -273,9 +273,10 @@ object Labels {
     const val ACTIVE = "Active"
     const val ALL = "All"
 
-    // A row's ⋯ menu: "Snooze" over three tiles
+    // A row's ⋯ menu: "Snooze" over its tiles
     const val SNOOZE = "Snooze"
     const val SNOOZE_HOUR = "1 hour"
+    const val SNOOZE_SIX_HOURS = "6 hours"
     const val SNOOZE_TOMORROW = "Tomorrow"
     const val SKIP = "Skip this time"
     const val PRIORITY = "Priority"
