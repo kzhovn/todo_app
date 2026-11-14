@@ -253,7 +253,7 @@ object Labels {
         "groceries: milk, eggs" to "items into a checklist",
         "packing [passport, charger]" to "a new checklist",
         "d: …" to "today only",
-        "@home" to "a context",
+        "@home, @workinghours" to "a context (its name without spaces)",
         "every day, every mon, thu, every 2 weeks, every 1st sat" to "repeat on a schedule",
         "every 4 days after done" to "repeat after completion",
         "1 hour of …, ~30m" to "timed task",
