@@ -5,6 +5,8 @@ import com.kzhovn.todoapp.data.CalendarEvent
 import com.kzhovn.todoapp.data.CalendarInfo
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.TaskType
+import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.startLinkText
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -14,12 +16,13 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.net.URLEncoder
 
-// Google Calendar on the web: Doing's lines, the event sheet's add, linking from Related, the snooze, a cancel.
+// Google Calendar on the web: Doing's lines, the event sheet's add, linking from Related and the date pills, a cancel.
 class WebCalendarTest {
     private val store = Store(File.createTempFile("web", ".db").apply { deleteOnExit() }.path)
     // Noon, so the events a few hours either side stay on today's Doing whenever the tests run.
@@ -36,7 +39,7 @@ class WebCalendarTest {
     private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
     @Test
-    fun `doing shows what's on, the sheet adds before and after, related links an event, and snooze goes till it ends`() = web {
+    fun `doing shows what's on, the sheet adds before and after, related links an event, and a row's After links it`() = web {
         service.setCalendar(data)
         val doing = client.get("/doing").bodyAsText()
         assertTrue(doing.contains("Team meeting") && doing.contains("Maya"))
@@ -59,10 +62,33 @@ class WebCalendarTest {
         assertEquals("Team meeting", service.dependsOn(notes.id).single().let(service::get)?.title)
         assertTrue(service.active().none { it.id == notes.id })
 
+        // A row's "After…" links it to the event, rather than copying its end time.
         val dryCleaning = service.create(Task(title = "Dry cleaning"))
         assertTrue(client.get("/tasks/${dryCleaning.id}/snooze-events?mode=DOING").bodyAsText().contains("Maya"))
-        client.post("/tasks/${dryCleaning.id}/snooze?event=${enc(party.id)}&mode=DOING")
-        assertEquals(party.end, service.get(dryCleaning.id)!!.startDate)
+        client.post("/tasks/${dryCleaning.id}/link-after?event=${enc(party.id)}&mode=DOING")
+        assertEquals(Labels.afterLink(party.title), service.dependsOn(dryCleaning.id).mapNotNull(service::get).let(::startLinkText))
+        assertNull(service.get(dryCleaning.id)!!.startDate)
+    }
+
+    @Test
+    fun `start and due link from their pills, a date set by hand unlinks, and the pill's x unlinks`() = web {
+        service.setCalendar(data)
+        val gift = service.create(Task(title = "Buy a gift", startDate = 1L))
+        // Due "Before…" the party: offered as an event still to start, linked, and the pill swapped in.
+        assertTrue(client.get("/tasks/${gift.id}/date-link/suggest?side=due&q=maya").bodyAsText().contains("event=${enc(party.id)}"))
+        val linked = client.post("/tasks/${gift.id}/date-link?side=due&event=${enc(party.id)}&mode=ALL").bodyAsText()
+        assertTrue(linked.contains("id=\"pill-due\"") && linked.contains("Before Maya"))
+        assertEquals(party.start, service.dueDates().at(service.get(gift.id)!!))
+        // Start "After…" a task: it's a prerequisite, and the start date set before goes.
+        val wrap = service.create(Task(title = "Wrap it"))
+        client.post("/tasks/${gift.id}/date-link?side=start&existing=${wrap.id}&mode=ALL")
+        assertEquals(setOf(wrap.id), service.dependsOn(gift.id))
+        assertNull(service.get(gift.id)!!.startDate)
+        // A start date by hand replaces the link; the pill's ✕ unlinks Due.
+        service.edit(service.get(gift.id)!!.copy(startDate = 2L), emptySet(), service.dependsOn(gift.id))
+        assertEquals(emptySet<Long>(), service.dependsOn(gift.id))
+        client.post("/tasks/${gift.id}/date-unlink?side=due&mode=ALL")
+        assertNull(service.dueDates().at(service.get(gift.id)!!))
     }
 
     @Test

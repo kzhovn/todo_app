@@ -24,6 +24,10 @@ import com.kzhovn.todoapp.data.clockTime
 import com.kzhovn.todoapp.data.localDay
 import com.kzhovn.todoapp.data.zoned
 import com.kzhovn.todoapp.data.chipDate
+import com.kzhovn.todoapp.data.dueLinkOf
+import com.kzhovn.todoapp.data.dueLinkText
+import com.kzhovn.todoapp.data.startLinkText
+import kotlinx.html.DIV
 import com.kzhovn.todoapp.data.ancestors
 import com.kzhovn.todoapp.data.DueChoice
 import com.kzhovn.todoapp.data.SnoozeChoice
@@ -115,7 +119,8 @@ internal data class EditorView(
     val newDependent: String = "", // a new task that depends on this one
     val pin: Boolean = false, // a new task's pin, applied when it's saved
     val focusAdd: Boolean = false, // ?add=1: straight to adding a subtask (a project quick add just made)
-    val checkedHidden: Set<Long> = emptySet() // a checklist's sections showing only unchecked items, in this browser
+    val checkedHidden: Set<Long> = emptySet(), // a checklist's sections showing only unchecked items, in this browser
+    val openStartLink: Boolean = false // ?link=start: a row menu's "Search tasks and events…", Start open on "After…"
 )
 
 // A preset's form values, which app.js copies into the builder's fields.
@@ -276,11 +281,8 @@ private fun FlowContent.editorPanel(service: TaskService, v: EditorView) {
         // Everything about when, as pills that open a small popover (app.js keeps their text current).
         div(classes = "field-label section not-waiting") { +Labels.TIMING }
         div(classes = "pills when not-waiting") {
-            // Quick choices under the fields: the snooze menu's for Start, days for Due (the phone's long press).
-            val now = service.now()
-            fun at(ms: Long) = dateAndTime(ms)
-            datePill(Labels.START, "start", Icon.CALENDAR, t.startDate, "", SnoozeChoice.entries.map { it.label to at(it.at(now, service.rolloverHour())) })
-            datePill(Labels.DUE, "due", Icon.FLAG, t.dueDate, "task-only", DueChoice.entries.map { it.label to at(it.at(now)) })
+            div { linkDatePill(service, t, due = false, openOnLink = v.openStartLink) }
+            div { linkDatePill(service, t, due = true) }
             // Set here, rung by the phone: when it starts, before it's due, and/or at a time of its own. A
             // date with no time rings at the reminder hour in Settings.
             popPill(Labels.REMIND, Icon.BELL, reminderSummary(t, service.reminderHour()), "remind", "task-only reminder") {
@@ -541,11 +543,13 @@ private fun FlowContent.timerPill(t: Task, classes: String) = popPill(Labels.TIM
     span(classes = "hint inline-hint") { +"minutes" }
 }
 
-private fun FlowContent.popPill(label: String, icon: Icon, value: String?, kind: String, classes: String, tint: String? = null, content: FlowContent.() -> Unit) =
+private fun FlowContent.popPill(label: String, icon: Icon, value: String?, kind: String, classes: String, tint: String? = null, open: Boolean = false, attrs: Map<String, String> = emptyMap(), content: DIV.() -> Unit) =
     details(classes = "pp $classes") {
         tint?.let { attributes["style"] = "--tint: $it" }
         attributes["data-kind"] = kind
         attributes["data-label"] = label
+        if (open) attributes["open"] = ""
+        attributes.putAll(attrs)
         summary(classes = if (value != null) "pill set" else "pill") {
             icon(icon, "pill-icon")
             span(classes = "pp-text") { +(value ?: label) }
@@ -554,18 +558,67 @@ private fun FlowContent.popPill(label: String, icon: Icon, value: String?, kind:
         div(classes = "pop") { content() }
     }
 
-// quick: (label, (date, time)) buttons that fill the fields and close the popover (app.js).
-private fun FlowContent.datePill(label: String, prefix: String, icon: Icon, millis: Long?, classes: String, quick: List<Pair<String, Pair<String, String>>> = emptyList()) =
+// A date (and time) and nothing else: a waiting item's Resolves on.
+private fun FlowContent.datePill(label: String, prefix: String, icon: Icon, millis: Long?, classes: String) =
     popPill(label, icon, millis?.let(::chipDate), "date", classes) {
         val (date, time) = millis?.let(::dateAndTime) ?: ("" to "")
         dateInput(name = "${prefix}Date") { value = date }
         timeInput(name = "${prefix}Time") { value = time }
-        if (quick.isNotEmpty()) div(classes = "date-quick") {
-            quick.forEach { (text, value) ->
-                button(type = ButtonType.button, classes = "pill") { attributes["data-date"] = value.first; attributes["data-time"] = value.second; +text }
+    }
+
+// Start or Due, as the phone's chips: a date, or what it's linked to (startLinkText, dueLinkText). Its popover has
+// Date (the fields, then the row menu's tiles) and "After…" / "Before…", a search of tasks and events that links
+// one (/date-link). This div becomes #pill-start / #pill-due, which a link's routes swap. A new task (no id yet)
+// only takes dates.
+internal fun DIV.linkDatePill(service: TaskService, t: Task, due: Boolean, openOnLink: Boolean = false, oob: Boolean = false) {
+    id = if (due) "pill-due" else "pill-start"
+    classes = setOf("pill-wrap")
+    if (oob) attributes["hx-swap-oob"] = "true"
+    val now = service.now()
+    val all = service.tasks()
+    val millis = if (due) t.dueDate else t.startDate
+    val linkText = if (t.id == 0L) null
+        else if (due) dueLinkOf(t, all, service.dependencyEdges())?.let(::dueLinkText)
+        else all.associateBy { it.id }.let { byId -> startLinkText(service.dependsOn(t.id).mapNotNull(byId::get)) }
+    val tiles = if (due) DueChoice.entries.map { Triple(it.label, dueIcon(it), dateAndTime(it.at(now))) }
+        else SnoozeChoice.entries.map { Triple(it.label, snoozeIcon(it), dateAndTime(it.at(now, service.rolloverHour()))) }
+    val side = if (due) "due" else "start"
+    val linkLabel = if (due) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER
+    popPill(if (due) Labels.DUE else Labels.START, if (due) Icon.FLAG else Icon.CALENDAR, millis?.let(::chipDate) ?: linkText, "date", if (due) "task-only" else "", open = openOnLink, attrs = buildMap {
+        if (millis == null && linkText != null) { put("data-link", linkText); put("data-unlink", "/tasks/${t.id}/date-unlink?side=$side") }
+    }) {
+        if (openOnLink) classes = classes + "linking"
+        if (t.id != 0L) div(classes = "seg") {
+            button(type = ButtonType.button, classes = if (openOnLink) "seg-date" else "seg-date on") { +Labels.DATE }
+            button(type = ButtonType.button, classes = if (openOnLink) "seg-link on" else "seg-link") { +linkLabel }
+        }
+        div(classes = "date-pane") {
+            val (date, time) = millis?.let(::dateAndTime) ?: ("" to "")
+            dateInput(name = "${side}Date") { value = date }
+            timeInput(name = "${side}Time") { value = time }
+            // The row menu's tiles; these fill the fields and close the popover (app.js).
+            div(classes = "tiles date-quick") {
+                tiles.forEach { (text, icon, value) ->
+                    button(type = ButtonType.button, classes = "tile") { attributes["data-date"] = value.first; attributes["data-time"] = value.second; icon(icon, ""); span { +text } }
+                }
+                if (t.id != 0L) button(type = ButtonType.button, classes = "tile to-link") { icon(Icon.CALENDAR, ""); span { +linkLabel } }
             }
         }
+        if (t.id != 0L) div(classes = "link-pane") {
+            input(classes = "link-search") {
+                name = "q"
+                placeholder = Labels.SEARCH_TASKS_AND_EVENTS
+                attributes["aria-label"] = linkLabel
+                attributes["hx-get"] = "/tasks/${t.id}/date-link/suggest?side=$side"
+                attributes["hx-trigger"] = "input changed delay:200ms, focus"
+                attributes["hx-target"] = "next .link-sugg"
+                attributes["hx-swap"] = "outerHTML"
+                if (openOnLink) autoFocus = true
+            }
+            div(classes = "link-sugg") {}
+        }
     }
+}
 
 // "Work / Reports": a folder with the folders it's in, outermost first.
 internal fun folderPath(folder: Task, byId: Map<Long, Task>): String =

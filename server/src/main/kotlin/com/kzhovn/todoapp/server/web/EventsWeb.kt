@@ -45,7 +45,7 @@ import java.net.URLEncoder
 // so they go in the query (?id=).
 
 internal fun eventHref(eventId: String, q: String) = "/event?id=${enc(eventId)}&mode=$q"
-private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
+internal fun enc(s: String): String = URLEncoder.encode(s, Charsets.UTF_8)
 
 internal fun calendarColor(service: TaskService, calendarId: String): String = service.calendar().calendar(calendarId)?.color ?: "var(--accent)"
 
@@ -152,22 +152,27 @@ fun Route.eventRoutes(service: TaskService) {
             else listOf(null to candidates.filter { it.title.contains(q, ignoreCase = true) }.take(8))
         call.respondText(createHTML().div(classes = "suggest") { suggestTasks(q, "task", sections, all.associateBy { it.id }) }, ContentType.Text.Html)
     }
-    // A row's "After…" tile: the events to snooze until after, fetched when it's opened.
+    // A row's "After…" tile: today's and tomorrow's events to link it after (it waits till that's over), and a
+    // search of every task and event, the editor's Start on "After…". Fetched when it's opened.
     get("/tasks/{id}/snooze-events") {
         val id = call.taskId() ?: return@get
         val q = call.request.queryParameters["mode"] ?: ListMode.DOING.name
         call.respondText(createHTML().div(classes = "snooze-events") {
-            val events = snoozeEvents(service.shownEvents(), service.now())
-            if (events.isEmpty()) p(classes = "hint") { +Labels.NO_CALENDAR.takeIf { service.calendar().calendars.isEmpty() }.orEmpty() }
-            events.forEach { e ->
+            snoozeEvents(service.shownEvents(), service.now()).forEach { e ->
                 button(classes = "menu-row") {
-                    hx("post", "/tasks/$id/snooze?event=${enc(e.id)}&mode=$q")
+                    hx("post", "/tasks/$id/link-after?event=${enc(e.id)}&mode=$q")
                     calDot(calendarColor(service, e.calendarId))
                     +" ${e.title}"
                     span(classes = "tail") { +" until ${timeText(e.end)}" }
                 }
             }
+            a(href = "/tasks/$id?mode=$q&link=start", classes = "menu-row") { openInPanel(); icon(Icon.SEARCH, ""); +Labels.SEARCH_TASKS_AND_EVENTS }
         }, ContentType.Text.Html)
+    }
+    post("/tasks/{id}/link-after") {
+        val id = call.taskId() ?: return@post
+        call.request.queryParameters["event"]?.let { service.linkEvent(id, it, before = false) }
+        call.respondList(service, call.mode())
     }
     post("/event-item/{id}/keep") { call.taskId()?.let(service::keepEventTasks); call.respondList(service, call.mode()) }
     // Deleted with the event's item, under one stamp, so Undo brings them all back.

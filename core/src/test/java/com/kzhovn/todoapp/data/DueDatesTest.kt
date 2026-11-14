@@ -31,6 +31,26 @@ class DueDatesTest {
     }
 
     @Test
+    fun `a link stands in for a date the editor's chips don't have`() {
+        val dentist = Task(id = 1, title = "Dentist")
+        assertEquals("After Dentist", startLinkText(listOf(dentist, Task(id = 2, title = "Old", isComplete = true))))
+        assertEquals("After Dentist +1", startLinkText(listOf(dentist, Task(id = 3, title = "Call"))))
+        assertEquals(null, startLinkText(emptyList()))
+        assertEquals("Before Trip · Oct 3", dueLinkText(ShownDue(at(2026, Calendar.OCTOBER, 3), Task(id = 4, title = "Trip"))))
+        assertEquals(null, dueLinkText(ShownDue(at(2026, Calendar.OCTOBER, 3))))
+    }
+
+    @Test
+    fun `due's link is the open task waiting on it, as if it had no date of its own`() {
+        val gift = Task(id = 1, title = "Gift", dueDate = at(2026, Calendar.OCTOBER, 9))
+        val party = Task(id = 2, title = "Party", dueDate = at(2026, Calendar.OCTOBER, 5))
+        val edges = listOf(TaskDependency(party.id, gift.id))
+        assertEquals(party, dueLinkOf(gift, listOf(gift, party), edges)?.forTask)
+        assertEquals(null, dueLinkOf(gift, listOf(gift, party.copy(isComplete = true)), edges))
+        assertEquals(null, dueLinkOf(gift, listOf(gift, party), emptyList()))
+    }
+
+    @Test
     fun `days compare by calendar day, across a year boundary`() {
         val newYearsEve = at(2025, Calendar.DECEMBER, 31, 23)
         assertEquals("due tomorrow", dueText(at(2026, Calendar.JANUARY, 1), newYearsEve))

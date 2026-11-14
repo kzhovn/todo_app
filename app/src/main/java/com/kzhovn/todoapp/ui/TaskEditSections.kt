@@ -10,6 +10,8 @@ import com.kzhovn.todoapp.data.isTimedWait
 import androidx.compose.material3.Switch
 import com.kzhovn.todoapp.repository.stepAfter
 import com.kzhovn.todoapp.data.chipDate
+import com.kzhovn.todoapp.data.dueLinkText
+import com.kzhovn.todoapp.data.startLinkText
 import com.kzhovn.todoapp.data.ReminderKind
 import com.kzhovn.todoapp.data.reminderTimes
 import com.kzhovn.todoapp.data.reminderSummary
@@ -291,28 +293,28 @@ private val dueChoices = DueChoice.entries.map { c ->
     DateChoice(c.label, when (c) { DueChoice.TODAY -> Icons.Filled.Today; DueChoice.TOMORROW -> Icons.Filled.Bedtime; DueChoice.NEXT_WEEK -> Icons.Filled.DateRange }) { c.at(it) }
 }
 
-// A date chip: a tap picks a date (and time), ✕ clears it, a long press offers `choices`.
+// Start or Due: a date, or what it's linked to (`linkText`). A tap opens DateSheet (on its link tab when linked),
+// ✕ clears, a long press is the row menu's QuickDates.
 @Composable
-private fun DateChip(activity: Activity, label: String, icon: ImageVector, value: Long?, choices: List<DateChoice>, set: (Long?) -> Unit) {
+private fun DateChip(vm: TaskEditViewModel, due: Boolean, label: String, icon: ImageVector, value: Long?, linkText: String?, choices: List<DateChoice>, set: (Long?) -> Unit) {
     var quick by remember { mutableStateOf(false) }
     Box {
         PropertyChip(
-            label = label, valueText = value?.let(::chipDate), icon = icon,
-            onClick = { pickDate(activity, value, title = label) { set(it) } },
+            label = label, valueText = value?.let(::chipDate) ?: linkText, icon = icon,
+            onClick = { vm.dateSheet = DateSheetOpen(due, onLink = value == null && linkText != null) },
             onClear = { set(null) },
             showLabelWhenSet = false,
             onLongClick = { quick = true }
         )
-        QuickDateMenu(quick, label, choices, onDismiss = { quick = false }) { set(it) }
-    }
-}
-
-@Composable
-private fun QuickDateMenu(expanded: Boolean, label: String, choices: List<DateChoice>, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = LedgerSearchBackground) {
-        Column(Modifier.width(276.dp)) {
-            Text(label, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
-            DateTiles(choices) { onDismiss(); onPick(it) }
+        DropdownMenu(expanded = quick, onDismissRequest = { quick = false }, containerColor = LedgerSearchBackground) {
+            Column(Modifier.width(300.dp)) {
+                QuickDates(
+                    label, choices, before = due,
+                    onPick = { quick = false; set(it) },
+                    onEvent = { quick = false; vm.linkFromDate(due, event = it) },
+                    onSearch = { quick = false; vm.dateSheet = DateSheetOpen(due, onLink = true) }
+                )
+            }
         }
     }
 }
@@ -326,8 +328,8 @@ internal fun TimingSection(vm: TaskEditViewModel, activity: Activity, onRepeat: 
     SectionLabel(Labels.TIMING)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // A long press offers quick choices: the snooze menu's for Start, today/tomorrow/next week for Due.
-        DateChip(activity, Labels.START, Icons.Filled.Event, task.startDate, snoozeChoices(AppSettings.rolloverHour(activity))) { vm.task = vm.task.copy(startDate = it) }
-        if (task.type != TaskType.FOLDER) DateChip(activity, Labels.DUE, Icons.Filled.Flag, task.dueDate, dueChoices) { vm.task = vm.task.copy(dueDate = it) }
+        DateChip(vm, due = false, Labels.START, Icons.Filled.Event, task.startDate, startLinkText(vm.startLinks), snoozeChoices(AppSettings.rolloverHour(activity)), vm::setStart)
+        if (task.type != TaskType.FOLDER) DateChip(vm, due = true, Labels.DUE, Icons.Filled.Flag, task.dueDate, vm.dueLink?.let(::dueLinkText), dueChoices, vm::setDue)
         // Reminders: when it starts (if that's still to come), before it's due (with a due date), and/or at
         // a time of its own. A date with no time rings at the reminder hour in Settings.
         if (task.type == TaskType.TASK) {

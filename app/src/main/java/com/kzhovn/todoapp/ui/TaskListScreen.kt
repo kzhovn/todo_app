@@ -56,6 +56,8 @@ import com.kzhovn.todoapp.AppSettings
 import androidx.compose.material.icons.filled.Event
 import com.kzhovn.todoapp.data.timeText
 import com.kzhovn.todoapp.data.snoozeEvents
+import com.kzhovn.todoapp.data.CalendarEvent
+import androidx.compose.material.icons.filled.Search
 import com.kzhovn.todoapp.CalendarCache
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -345,21 +347,19 @@ internal fun TaskRowMenu(task: Task, expanded: Boolean, onDismiss: () -> Unit, o
             onDismiss()
             context.startActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.EXTRA_TEXT, Labels.followUp(task.title)))
         } else Column(Modifier.width(300.dp)) {
-            Text(Labels.SNOOZE, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
-            // Equal tiles lined up with the rows' icons below; "After…" lists today's and tomorrow's events under them.
-            val events = remember(expanded) { snoozeEvents(CalendarCache.shownEvents(context), System.currentTimeMillis()) }
-            var picking by remember(expanded) { mutableStateOf(false) }
-            DateTiles(snoozeChoices(AppSettings.rolloverHour(context)), after = { picking = !picking }.takeIf { events.isNotEmpty() }) { until -> snooze { until } }
-            if (picking) events.forEach { e ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().height(40.dp).clickable { snooze { e.end } }.padding(horizontal = 14.dp)
-                ) {
-                    CalendarDot(calendarColor(context, e.calendarId))
-                    Text(e.title, fontSize = 13.sp, color = LedgerInk, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                    Text("until ${timeText(e.end)}", fontSize = 11.sp, color = LedgerMuted)
+            // "After…" links it to an event (it waits till that's over); a search opens the editor on its prerequisite picker.
+            QuickDates(
+                Labels.SNOOZE, snoozeChoices(AppSettings.rolloverHour(context)), before = false,
+                onPick = { until -> snooze { until } },
+                onEvent = { e ->
+                    onDismiss()
+                    scope.launch { (context.applicationContext as com.kzhovn.todoapp.TodoApp).repository.linkEvent(task.id, e, before = false, now = System.currentTimeMillis()) }
+                },
+                onSearch = {
+                    onDismiss()
+                    context.startActivity(Intent(context, TaskEditActivity::class.java).putExtra(TaskEditActivity.EXTRA_TASK_ID, task.id).putExtra(TaskEditActivity.EXTRA_START_AFTER, true))
                 }
-            }
+            )
             HorizontalDivider(color = LedgerBorder)
             MenuRow(Labels.PIN, Icons.Filled.PushPin) { onDismiss(); scope.launch { PinnedTask.pin(context, task.id) } }
             MenuRow(Labels.FOCUS, Icons.Filled.CenterFocusStrong) {
@@ -399,12 +399,33 @@ fun snoozeChoices(rolloverHour: Int) = SnoozeChoice.entries.map { c ->
     DateChoice(c.label, when (c) { SnoozeChoice.HOUR -> Icons.Filled.Schedule; SnoozeChoice.SIX_HOURS -> Icons.Filled.WbTwilight; SnoozeChoice.TOMORROW -> Icons.Filled.Bedtime; SnoozeChoice.WEEK -> Icons.Filled.DateRange }) { c.at(it, rolloverHour) }
 }
 
-// `after`: the snooze menu's "After…" tile (an event to snooze till), when there's one to pick.
+// The long-press dates, the same in a row's menu and the editor's Start and Due: `choices` as tiles, then "After…"
+// (or "Before…") opening today's and tomorrow's events to link to, and a search of every task and event.
 @Composable
-fun DateTiles(choices: List<DateChoice>, after: (() -> Unit)? = null, onPick: (Long) -> Unit) {
+fun QuickDates(label: String, choices: List<DateChoice>, before: Boolean, onPick: (Long) -> Unit, onEvent: (CalendarEvent) -> Unit, onSearch: () -> Unit) {
+    val context = LocalContext.current
+    var linking by remember { mutableStateOf(false) }
+    Text(label, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
         choices.forEach { c -> SnoozeTile(c.label, c.icon) { onPick(c.at(System.currentTimeMillis())) } }
-        after?.let { SnoozeTile(Labels.SNOOZE_AFTER, Icons.Filled.Event, it) }
+        SnoozeTile(if (before) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER, Icons.Filled.Event) { linking = !linking }
+    }
+    if (!linking) return
+    // Before one: only those still to start.
+    val events = remember { System.currentTimeMillis().let { now -> snoozeEvents(CalendarCache.shownEvents(context), now).filter { !before || it.start > now } } }
+    events.forEach { e ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().height(40.dp).clickable { onEvent(e) }.padding(horizontal = 14.dp)
+        ) {
+            CalendarDot(calendarColor(context, e.calendarId))
+            Text(e.title, fontSize = 13.sp, color = LedgerInk, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            Text(if (before) timeText(e.start) else "until ${timeText(e.end)}", fontSize = 11.sp, color = LedgerMuted)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp).clickable(onClick = onSearch).padding(horizontal = 14.dp)) {
+        Icon(Icons.Filled.Search, contentDescription = null, tint = LedgerAccent, modifier = Modifier.size(16.dp))
+        Text(Labels.SEARCH_TASKS_AND_EVENTS, fontSize = 13.sp, color = LedgerAccent, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

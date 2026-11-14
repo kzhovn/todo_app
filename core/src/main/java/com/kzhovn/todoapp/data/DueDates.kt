@@ -24,6 +24,20 @@ fun dueText(due: ShownDue, now: Long): String = dueText(due.at, now) + due.forTa
 // A date as the editor's chips and pills show it: "Oct 6", or "Oct 6 5:00 PM" with a time.
 fun chipDate(millis: Long): String = monthDay(millis) + if (hasTime(millis)) " " + timeText(millis) else ""
 
+// Start and Due tied to a task or event: Start to its open prerequisites, Due to the open task waiting on it that
+// it's due for (dueLinkOf: as if it had no date of its own). A chip shows a date or a link, never both, so a date
+// set by hand unlinks these, and linking from the chip clears the date.
+fun startLinks(prerequisites: List<Task>): List<Task> = prerequisites.filter { !it.isComplete }
+fun dueLinkOf(task: Task, all: Collection<Task>, edges: Collection<TaskDependency>): ShownDue? {
+    val me = task.copy(dueDate = null)
+    return DueDates(all.filter { it.id != me.id } + me, edges).of(me)?.takeIf { it.forTask != null }
+}
+
+// The chips' text then: "After Dentist" ("+1" for each prerequisite past the first), "Before Trip · Oct 6".
+fun startLinkText(prerequisites: List<Task>): String? = startLinks(prerequisites).takeIf { it.isNotEmpty() }
+    ?.let { open -> Labels.afterLink(open.first().title) + if (open.size > 1) " +${open.size - 1}" else "" }
+fun dueLinkText(due: ShownDue): String? = due.forTask?.let { Labels.beforeLink(it.title) + " · " + chipDate(due.at) }
+
 // "Oct 6": how every date the apps show reads.
 fun monthDay(millis: Long): String = SimpleDateFormat("MMM d", Locale.US).format(Date(millis))
 

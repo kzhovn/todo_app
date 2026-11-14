@@ -85,6 +85,25 @@ fun TaskPickerDialog(
     // Focus's "+ Timer": a timer instead of a task.
     onTimer: (() -> Unit)? = null
 ) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LedgerSearchBackground) {
+        TaskPickerContent(title, lists, allById, onPick, onCreateNew, chips, searchAll, events, onPickEvent, onTimer)
+    }
+}
+
+// The picker without its sheet, for a sheet that shows it as one of its tabs (DateSheet's "After…"). No title: none shown.
+@Composable
+fun TaskPickerContent(
+    title: String?,
+    lists: List<Pair<String, List<Task>>>,
+    allById: Map<Long, Task>,
+    onPick: (Task) -> Unit,
+    onCreateNew: (() -> Unit)?,
+    chips: Boolean = false,
+    searchAll: ((String) -> List<Task>)? = null,
+    events: List<CalendarEvent> = emptyList(),
+    onPickEvent: (CalendarEvent) -> Unit = {},
+    onTimer: (() -> Unit)? = null
+) {
     var query by remember { mutableStateOf("") }
     var chosen by remember(lists) { mutableStateOf(lists.indexOfFirst { it.second.isNotEmpty() }.coerceAtLeast(0)) }
     val results = remember(lists, query) {
@@ -104,51 +123,49 @@ fun TaskPickerDialog(
     val colors = remember(allById) { folderColors(allById.values) }
     val now = remember { System.currentTimeMillis() }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LedgerSearchBackground) {
-        Column(Modifier.heightIn(max = maxHeight).imePadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = LedgerInk, modifier = Modifier.padding(bottom = 6.dp))
-            if (chips && results == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                lists.forEachIndexed { i, (label, tasks) ->
-                    FilterChip(
-                        selected = i == chosen, onClick = { chosen = i },
-                        label = { Text("$label ${tasks.size}") },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = LedgerAccent, selectedLabelColor = LedgerAccentInk)
-                    )
-                }
+    Column(Modifier.heightIn(max = maxHeight).imePadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+        title?.let { Text(it, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = LedgerInk, modifier = Modifier.padding(bottom = 6.dp)) }
+        if (chips && results == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            lists.forEachIndexed { i, (label, tasks) ->
+                FilterChip(
+                    selected = i == chosen, onClick = { chosen = i },
+                    label = { Text("$label ${tasks.size}") },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = LedgerAccent, selectedLabelColor = LedgerAccentInk)
+                )
             }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                if (onCreateNew != null) item {
-                    Text("+ New task", color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onCreateNew).padding(vertical = 10.dp))
-                }
-                if (onTimer != null) item {
-                    Text(Labels.NEW_TIMER, color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onTimer).padding(vertical = 10.dp))
-                }
-                shown.forEach { (label, tasks) ->
-                    if (label != null) item { Text(label.uppercase(), fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
-                    items(tasks, key = { (label ?: "") + it.id }) { task ->
-                        PickerRow(task, allById, colors[nearestFolder(task, allById)?.id], now) { onPick(task) }
-                    }
-                }
-                val shownEvents = query.trim().let { q -> events.filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) } }.take(8)
-                if (shownEvents.isNotEmpty()) item { Text(Labels.EVENTS.uppercase(), fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
-                items(shownEvents, key = { "event-" + it.id }) { e ->
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { onPickEvent(e) }.padding(vertical = 10.dp)) {
-                        CalendarDot(calendarColor(context, e.calendarId))
-                        Text(e.title, fontSize = 15.sp, color = LedgerInk, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                        Text(eventWhen(e, now), fontSize = 11.sp, color = LedgerMuted)
-                    }
-                }
-                if (shown.all { it.second.isEmpty() } && shownEvents.isEmpty()) item { Text(if (results != null) "No task matches" else Labels.NOTHING_HERE, color = LedgerMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp)) }
-            }
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = LedgerMuted) },
-                placeholder = { Text(if (searchAll != null) Labels.SEARCH_ALL_TASKS else "Search") },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-            )
         }
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            if (onCreateNew != null) item {
+                Text("+ New task", color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onCreateNew).padding(vertical = 10.dp))
+            }
+            if (onTimer != null) item {
+                Text(Labels.NEW_TIMER, color = LedgerAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onTimer).padding(vertical = 10.dp))
+            }
+            shown.forEach { (label, tasks) ->
+                if (label != null) item { Text(label.uppercase(), fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
+                items(tasks, key = { (label ?: "") + it.id }) { task ->
+                    PickerRow(task, allById, colors[nearestFolder(task, allById)?.id], now) { onPick(task) }
+                }
+            }
+            val shownEvents = query.trim().let { q -> events.filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) } }.take(8)
+            if (shownEvents.isNotEmpty()) item { Text(Labels.EVENTS.uppercase(), fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
+            items(shownEvents, key = { "event-" + it.id }) { e ->
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { onPickEvent(e) }.padding(vertical = 10.dp)) {
+                    CalendarDot(calendarColor(context, e.calendarId))
+                    Text(e.title, fontSize = 15.sp, color = LedgerInk, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Text(eventWhen(e, now), fontSize = 11.sp, color = LedgerMuted)
+                }
+            }
+            if (shown.all { it.second.isEmpty() } && shownEvents.isEmpty()) item { Text(if (results != null) "No task matches" else Labels.NOTHING_HERE, color = LedgerMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp)) }
+        }
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = LedgerMuted) },
+            placeholder = { Text(if (searchAll != null) Labels.SEARCH_ALL_TASKS else "Search") },
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
     }
 }
 

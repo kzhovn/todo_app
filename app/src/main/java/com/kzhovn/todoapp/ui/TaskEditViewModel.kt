@@ -15,6 +15,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.CalendarEvent
+import com.kzhovn.todoapp.data.dueLinkOf
+import com.kzhovn.todoapp.data.startLinks
+import com.kzhovn.todoapp.data.LinkKind
+import com.kzhovn.todoapp.data.linkCandidates
 import com.kzhovn.todoapp.data.mergeEdit
 import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.TaskDependency
@@ -29,6 +33,8 @@ import com.kzhovn.todoapp.repository.InheritedField
 import com.kzhovn.todoapp.repository.TaskRepository
 import com.kzhovn.todoapp.repository.changedInheritedFields
 import kotlinx.coroutines.launch
+
+data class DateSheetOpen(val due: Boolean, val onLink: Boolean)
 
 // The task editor's state and everything it does to the data; TaskEditActivity is just the screen.
 class TaskEditViewModel(
@@ -268,6 +274,41 @@ class TaskEditViewModel(
             !before -> dependencyIds = dependencyIds + item.id
             isNew -> pendingDependentIds = pendingDependentIds + item.id
             else -> repository.addDependency(item.id, taskId)
+        }
+    }
+
+    // What Start and Due are linked to (see dueLinkOf), unsaved links included.
+    val startLinks by derivedStateOf { startLinks(dependencyIds.mapNotNull(allById::get)) }
+    val dueLink by derivedStateOf { dueLinkOf(task, allTasks, dependencyEdges + pendingDependentIds.map { TaskDependency(it, task.id) }) }
+    // What "+ Prerequisite" / "+ Dependent" (and Start's and Due's links) can pick. Unsaved prerequisites are in
+    // dependencyIds, so the edges counted are the other tasks'.
+    fun prerequisiteCandidates() =
+        linkCandidates(task, LinkKind.PREREQUISITE, allTasks, dependencyEdges.filter { it.taskId != task.id }).filter { it.id !in dependencyIds }
+    fun dependentCandidates() = linkCandidates(task, LinkKind.DEPENDENT, allTasks, dependencyEdges).filter { it.id !in pendingDependentIds }
+
+    // Which date sheet is open (Start or Due), and on which tab.
+    var dateSheet by mutableStateOf<DateSheetOpen?>(null)
+
+    // null clears the date, or (no date) the link.
+    fun setStart(date: Long?) {
+        if (date != null || task.startDate == null) dependencyIds = dependencyIds - startLinks.map { it.id }.toSet()
+        task = task.copy(startDate = date)
+    }
+
+    fun setDue(date: Long?) {
+        if (date != null || task.dueDate == null) dueLink?.forTask?.let { w ->
+            if (isNew) pendingDependentIds = pendingDependentIds - w.id else removeDependent(w.id)
+        }
+        task = task.copy(dueDate = date)
+    }
+
+    fun linkFromDate(before: Boolean, picked: Task? = null, event: CalendarEvent? = null) {
+        task = if (before) task.copy(dueDate = null) else task.copy(startDate = null)
+        when {
+            event != null -> linkEvent(event, before)
+            picked == null -> {}
+            before -> addDependent(picked) {}
+            else -> dependencyIds = dependencyIds + picked.id
         }
     }
 

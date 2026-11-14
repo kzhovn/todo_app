@@ -124,6 +124,7 @@ class TaskEditActivity : ComponentActivity() {
                 draft = intent.getStringExtra(EXTRA_DRAFT)?.let { SyncJson.decodeFromString(Task.serializer(), it) },
                 draftDependsOn = intent.getLongExtra(EXTRA_DRAFT_DEPENDS_ON, 0L).takeIf { it != 0L }
             )
+            if (intent.getBooleanExtra(EXTRA_START_AFTER, false)) vm.dateSheet = DateSheetOpen(due = false, onLink = true)
         }
         // Screens opened from here (contexts, a new subtask) are plain startActivity, so coming back
         // re-pulls what they may have changed.
@@ -237,6 +238,8 @@ class TaskEditActivity : ComponentActivity() {
             vm.template?.let { t -> UpdateTemplateSheet(t, changes, vm.allById, onUpdate = vm::updateTemplate, onDismiss = { vm.templateChanges = null }) }
         }
 
+        vm.dateSheet?.let { DateLinkSheet(vm, it) }
+
         val close = { dialog = null }
         when (val d = dialog) {
             null -> {}
@@ -282,9 +285,7 @@ class TaskEditActivity : ComponentActivity() {
             }
             EditorDialog.DependentPicker -> {
                 val task = vm.task
-                val candidates = remember(vm.allTasks, vm.dependencyEdges, task.id) {
-                    linkCandidates(task, LinkKind.DEPENDENT, vm.allTasks, vm.dependencyEdges).filter { it.id !in vm.pendingDependentIds }
-                }
+                val candidates = remember(vm.allTasks, vm.dependencyEdges, task.id) { vm.dependentCandidates() }
                 TaskPickerDialog(
                     title = "Add a dependent task",
                     lists = remember(candidates) { nearbyFirst(task, candidates, vm.allTasks, System.currentTimeMillis()) },
@@ -314,10 +315,7 @@ class TaskEditActivity : ComponentActivity() {
             // + Prerequisite: an existing task this one waits on, or a new one.
             EditorDialog.PrerequisitePicker -> {
                 val task = vm.task
-                // Not yet saved prerequisites are in dependencyIds, so the edges here are the other tasks'.
-                val candidates = remember(vm.allTasks, vm.dependencyEdges, task.id, vm.dependencyIds) {
-                    linkCandidates(task, LinkKind.PREREQUISITE, vm.allTasks, vm.dependencyEdges.filter { it.taskId != task.id }).filter { it.id !in vm.dependencyIds }
-                }
+                val candidates = remember(vm.allTasks, vm.dependencyEdges, task.id, vm.dependencyIds) { vm.prerequisiteCandidates() }
                 TaskPickerDialog(
                     title = "Add a prerequisite",
                     lists = remember(candidates) { nearbyFirst(task, candidates, vm.allTasks, System.currentTimeMillis()) },
@@ -372,6 +370,35 @@ class TaskEditActivity : ComponentActivity() {
         }
     }
 
+    // Start's or Due's sheet: a date, or under "After…" / "Before…" a task or event, linked as + Prerequisite /
+    // + Dependent would (Before… offers only events still to start).
+    @Composable
+    private fun DateLinkSheet(vm: TaskEditViewModel, open: DateSheetOpen) {
+        val task = vm.task
+        val close = { vm.dateSheet = null }
+        val candidates = remember(vm.allTasks, vm.dependencyEdges, vm.dependencyIds, task.id, open.due) {
+            if (open.due) vm.dependentCandidates() else vm.prerequisiteCandidates()
+        }
+        DateSheet(
+            title = if (open.due) Labels.DUE else Labels.START,
+            linkLabel = if (open.due) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER,
+            value = if (open.due) task.dueDate else task.startDate,
+            openOnLink = open.onLink,
+            onDate = { close(); if (open.due) vm.setDue(it) else vm.setStart(it) },
+            onDismiss = close
+        ) {
+            TaskPickerContent(
+                title = null,
+                lists = remember(candidates) { nearbyFirst(task, candidates, vm.allTasks, System.currentTimeMillis()) },
+                allById = vm.allById,
+                onPick = { close(); vm.linkFromDate(open.due, picked = it) },
+                onCreateNew = null,
+                events = remember(open.due) { upcomingEvents().filter { !open.due || it.start > System.currentTimeMillis() } },
+                onPickEvent = { close(); vm.linkFromDate(open.due, event = it) }
+            )
+        }
+    }
+
     // What Related's pickers offer to link: events not over yet, soonest first.
     private fun upcomingEvents() = System.currentTimeMillis().let { now -> CalendarCache.shownEvents(this).filter { it.end > now }.sortedBy { it.start } }
 
@@ -381,6 +408,8 @@ class TaskEditActivity : ComponentActivity() {
         // An unsaved new task (Task JSON) to start from, e.g. quick add's "Edit all details".
         const val EXTRA_DRAFT = "draft"
         const val EXTRA_DRAFT_DEPENDS_ON = "draft_depends_on"
+        // Opens on Start's "After…" (a row menu's "Search tasks and events…").
+        const val EXTRA_START_AFTER = "start_after"
     }
 }
 

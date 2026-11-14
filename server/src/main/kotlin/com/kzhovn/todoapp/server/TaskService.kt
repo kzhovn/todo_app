@@ -1,6 +1,8 @@
 package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.data.isUnder
+import com.kzhovn.todoapp.data.dueLinkOf
+import com.kzhovn.todoapp.data.startLinks
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.CalendarEvent
 import com.kzhovn.todoapp.data.EventRename
@@ -447,7 +449,10 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
             position = if (parentId != current.parentId) null else task.position
         ).withRules(clock())
         val contexts = contexts().map { it.id }.toSet().let { known -> contextIds.filterTo(mutableSetOf()) { it in known } }
-        writeTask(saved, contexts, safeDependencies(saved, dependsOn, byId, dependencyEdges()))
+        // A date set by hand on Start or Due unlinks what that chip showed (startLinks, dueLinkOf).
+        val prerequisites = if (saved.startDate != null && saved.startDate != current.startDate) dependsOn - startLinks(dependsOn.mapNotNull(byId::get)).map { it.id }.toSet() else dependsOn
+        if (saved.dueDate != null && saved.dueDate != current.dueDate) dueLinkOf(current, byId.values, dependencyEdges())?.forTask?.let { removeDependency(it.id, task.id) }
+        writeTask(saved, contexts, safeDependencies(saved, prerequisites, byId, dependencyEdges()))
     }
 
     // Moves a task under newParentId (null: the top level), at the end of its children, unless that would make a loop.

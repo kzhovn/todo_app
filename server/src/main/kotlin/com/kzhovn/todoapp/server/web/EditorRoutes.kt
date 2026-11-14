@@ -19,6 +19,11 @@ import com.kzhovn.todoapp.data.nextRollover
 import com.kzhovn.todoapp.data.LinkKind
 import com.kzhovn.todoapp.data.linkCandidates
 import com.kzhovn.todoapp.data.nearbyFirst
+import com.kzhovn.todoapp.data.ancestors
+import com.kzhovn.todoapp.data.CalendarEvent
+import com.kzhovn.todoapp.data.dueLinkOf
+import com.kzhovn.todoapp.data.startLinks
+import kotlinx.html.BUTTON
 import com.kzhovn.todoapp.data.itemsIn
 import com.kzhovn.todoapp.data.SectionFold
 import com.kzhovn.todoapp.data.MAX_CHECK_IN_DAYS
@@ -73,7 +78,8 @@ fun Route.editorRoutes(service: TaskService) {
         val state = call.taskId()?.let(service::editState) ?: return@get call.respond(HttpStatusCode.NotFound)
         val recurrence = recurrenceSelectionFromTask(state.task.recurrenceType, state.task.recurrenceRule)
         val focusAdd = call.request.queryParameters["add"] != null
-        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd, checkedHidden = call.checkedHiddenIds())) }
+        val startLink = call.request.queryParameters["link"] == "start"
+        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd, checkedHidden = call.checkedHiddenIds(), openStartLink = startLink)) }
     }
 
     // A blank editor, like the phone's "+ Project" / "+ Folder". Made from a folder's view, it goes in
@@ -166,15 +172,8 @@ fun Route.editorRoutes(service: TaskService) {
         val id = call.taskId() ?: return@get
         val q = call.request.queryParameters["text"].orEmpty().trim()
         val kind = call.request.queryParameters["kind"] ?: "subtask"
-        val all = service.tasks()
-        val byId = all.associateBy { it.id }
-        val task = byId[id] ?: return@get
-        val candidates = linkCandidates(task, LINK_KINDS[kind] ?: LinkKind.SUBTASK, all, service.dependencyEdges())
-        // Typed: what matches. Empty (the field just focused): the nearest few first, as the phone's picker.
-        val sections = if (q.isEmpty()) nearbyFirst(task, candidates, all, service.now()).filter { it.first != Labels.EVERYTHING_ELSE }.map { (label, ts) -> label to ts.take(5) }
-            else listOf(null to candidates.filter { it.title.contains(q, ignoreCase = true) }.take(8))
-        // Linking, upcoming events too (soonest first), under the tasks.
-        val events = if (kind == "subtask") emptyList() else service.shownEvents().filter { it.end > service.now() && it.title.contains(q, ignoreCase = true) }.sortedBy { it.start }.take(5)
+        val (sections, events) = linkSuggestions(service, id, kind, q) ?: return@get
+        val byId = service.tasks().associateBy { it.id }
         call.respondText(createHTML().div(classes = "suggest") {
             suggestTasks(q, KIND_NOUNS[kind] ?: "subtask", sections, byId)
             if (events.isNotEmpty()) div(classes = "sugg-head") { +Labels.EVENTS }
@@ -186,6 +185,55 @@ fun Route.editorRoutes(service: TaskService) {
                 }
             }
         }, ContentType.Text.Html)
+    }
+    // Start's "After…" / Due's "Before…" (linkDatePill): what can be linked, as Related's suggestions; a click links it.
+    get("/tasks/{id}/date-link/suggest") {
+        val id = call.taskId() ?: return@get
+        val q = call.request.queryParameters["q"].orEmpty().trim()
+        val side = if (call.request.queryParameters["side"] == "due") "due" else "start"
+        val (sections, events) = linkSuggestions(service, id, if (side == "due") "dependent" else "prerequisite", q) ?: return@get
+        val now = service.now()
+        val byId = service.tasks().associateBy { it.id }
+        fun DIV.pick(query: String, content: BUTTON.() -> Unit) = button(type = ButtonType.button, classes = "sugg") {
+            hx("post", "/tasks/$id/date-link?side=$side&$query", "#related")
+            content()
+        }
+        call.respondText(createHTML().div(classes = "link-sugg") {
+            sections.forEach { (label, tasks) ->
+                label?.let { div(classes = "sugg-head") { +it } }
+                tasks.forEach { t -> pick("existing=${t.id}") { span { +t.title }; span(classes = "where") { +ancestors(t, byId).joinToString(" › ") { it.title } } } }
+            }
+            // Before one: only those still to start.
+            val shown = events.filter { side == "start" || it.start > now }
+            if (shown.isNotEmpty()) div(classes = "sugg-head") { +Labels.EVENTS }
+            shown.forEach { e -> pick("event=${enc(e.id)}") { span { calDot(calendarColor(service, e.calendarId)); +" ${e.title}" }; span(classes = "where") { +eventWhen(e, now) } } }
+        }, ContentType.Text.Html)
+    }
+    // Linked in place of the date (startLinks, dueLinkOf); replies with Related and the pill.
+    post("/tasks/{id}/date-link") {
+        val id = call.taskId() ?: return@post
+        val qp = call.request.queryParameters
+        val due = qp["side"] == "due"
+        if (service.get(id) == null) return@post
+        service.update(id) { if (due) it.copy(dueDate = null) else it.copy(startDate = null) }
+        val event = qp["event"]
+        val existing = qp["existing"]?.toLongOrNull()
+        when {
+            event != null -> service.linkEvent(id, event, before = due)
+            existing == null -> {}
+            due -> service.addDependency(existing, id)
+            else -> service.addDependency(id, existing)
+        }
+        call.respondDatePill(service, id, due)
+    }
+    // A linked pill's ✕: unlinks what it shows.
+    post("/tasks/{id}/date-unlink") {
+        val id = call.taskId() ?: return@post
+        val due = call.request.queryParameters["side"] == "due"
+        val task = service.get(id) ?: return@post
+        if (due) dueLinkOf(task, service.tasks(), service.dependencyEdges())?.forTask?.let { service.removeDependency(it.id, id) }
+        else startLinks(service.dependsOn(id).mapNotNull(service::get)).forEach { service.removeDependency(id, it.id) }
+        call.respondDatePill(service, id, due)
     }
     // A subtask's ✕ menu: move it out to this task's folder (and with unlink=1 drop its dependency on or
     // from this task too), or delete it.
@@ -359,6 +407,24 @@ private suspend fun RoutingContext.saveTask(service: TaskService, id: Long?) {
 private suspend fun io.ktor.server.application.ApplicationCall.respondSubtasks(
     service: TaskService, id: Long, focusAddItem: Boolean = false, kind: String = "subtask", addingTo: Long? = null, toast: (DIV.() -> Unit)? = null
 ) = respondText(createHTML().div { relatedSection(service, id, mode(), focusAddItem, kind, collapsedIds(), addingTo, checkedHiddenIds()) } + toast?.let { createHTML().div(block = it) }.orEmpty(), ContentType.Text.Html)
+
+// Related, and Start's or Due's pill swapped in beside it (linkDatePill), after a date link changed.
+private suspend fun io.ktor.server.application.ApplicationCall.respondDatePill(service: TaskService, id: Long, due: Boolean) {
+    val task = service.get(id) ?: return
+    respondSubtasks(service, id, toast = { linkDatePill(service, task, due, oob = true) })
+}
+
+// What the related add field (and a date's link search) offer for `kind`: the nearest few when nothing's typed (as
+// the phone's picker), else what matches; and, linking, upcoming events (soonest first). Null: no such task.
+private fun linkSuggestions(service: TaskService, id: Long, kind: String, q: String): Pair<List<Pair<String?, List<Task>>>, List<CalendarEvent>>? {
+    val all = service.tasks()
+    val task = all.firstOrNull { it.id == id } ?: return null
+    val candidates = linkCandidates(task, LINK_KINDS[kind] ?: LinkKind.SUBTASK, all, service.dependencyEdges())
+    val sections = if (q.isEmpty()) nearbyFirst(task, candidates, all, service.now()).filter { it.first != Labels.EVERYTHING_ELSE }.map { (label, ts) -> label to ts.take(5) }
+        else listOf(null to candidates.filter { it.title.contains(q, ignoreCase = true) }.take(8))
+    val events = if (kind == "subtask") emptyList() else service.shownEvents().filter { it.end > service.now() && it.title.contains(q, ignoreCase = true) }.sortedBy { it.start }.take(5)
+    return sections to events
+}
 
 // "Deleted 3 checked items · Undo" after Clear checked.
 private fun DIV.clearedToast(checklistId: Long, count: Int, deletedAt: Long, mode: ListMode) {

@@ -493,7 +493,12 @@
   function pillValue(pp) {
     const pop = pp.querySelector(".pop");
     switch (pp.dataset.kind) {
-      case "date": return pillDate(pop.querySelector("input[type=date]").value, pop.querySelector("input[type=time]").value);
+      case "date": {
+        // No date: what it's linked to (data-link). A date typed in replaces the link (the server unlinks on save).
+        const date = pillDate(pop.querySelector("input[type=date]").value, pop.querySelector("input[type=time]").value);
+        if (date) delete pp.dataset.link;
+        return date ?? pp.dataset.link ?? null;
+      }
       case "select": { const s = pop.querySelector("select"); return s.value ? s.selectedOptions[0].textContent : null; }
       case "tree": { const r = pop.querySelector("input:checked"); return r?.value ? r.dataset.label : null; }
       case "remind": {
@@ -526,6 +531,15 @@
     refreshPill(pp);
     if (e.target.closest(".folder-tree")) pp.open = false; // picking a folder is the whole job
   });
+  // Start's and Due's Date | After… switch (and the After… tile): the link side searches tasks and events.
+  document.addEventListener("click", (e) => {
+    const tab = e.target.closest(".pop .seg button, .pop .to-link");
+    if (!tab) return;
+    const pop = tab.closest(".pop"), linking = !tab.classList.contains("seg-date");
+    pop.classList.toggle("linking", linking);
+    pop.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.classList.contains("seg-date") !== linking));
+    if (linking) pop.querySelector(".link-search").focus();
+  });
   // A date pill's quick choice (in an hour, tomorrow...): fills the date and time, then closes.
   document.addEventListener("click", (e) => {
     const quick = e.target.closest(".date-quick [data-date]");
@@ -549,6 +563,8 @@
     if (clear) {
       e.preventDefault(); // don't also open the popover
       const pp = clear.closest(".pp");
+      // Showing a link, not a date: ✕ unlinks it (the reply swaps Related and the pill).
+      if (pp.dataset.link) { htmx.ajax("POST", pp.dataset.unlink, { target: "#related", swap: "outerHTML" }); return; }
       // Radios go back to their group's first choice (for Repeat, "don't repeat").
       pp.querySelectorAll(".pop input").forEach((i) => {
         if (i.type === "checkbox") i.checked = false;

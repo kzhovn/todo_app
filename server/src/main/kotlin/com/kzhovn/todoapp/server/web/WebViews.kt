@@ -40,6 +40,7 @@ import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.waitingFor
 import com.kzhovn.todoapp.data.checkInEvery
 import com.kzhovn.todoapp.data.SnoozeChoice
+import com.kzhovn.todoapp.data.DueChoice
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.DueStatus
 import com.kzhovn.todoapp.data.dueStatus
@@ -476,12 +477,12 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
                     SnoozeChoice.entries.forEach { c ->
                         button(classes = "tile") {
                             hx("post", "/tasks/${task.id}/snooze?until=${c.name.lowercase()}&mode=$mode")
-                            icon(when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.SIX_HOURS -> Icon.TWILIGHT; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.WEEK -> Icon.DATE_RANGE }, "")
+                            icon(snoozeIcon(c), "")
                             span { +c.label }
                         }
                     }
-                    // "After…" an event: today's and tomorrow's, fetched when it's tapped (the menus are big enough).
-                    if (data.shownEvents.isNotEmpty()) button(classes = "tile") {
+                    // "After…": today's and tomorrow's events to link, fetched when it's tapped (the menus are big enough).
+                    button(classes = "tile") {
                         attributes["hx-get"] = "/tasks/${task.id}/snooze-events?mode=$mode"
                         attributes["hx-target"] = "next .snooze-events"
                         attributes["hx-swap"] = "outerHTML"
@@ -553,6 +554,10 @@ internal fun FlowContent.dueTail(due: ShownDue, status: DueStatus, now: Long) = 
 internal fun FlowContent.linkified(text: String) = linkSegments(text).forEach { (part, isLink) ->
     if (isLink) a(href = part) { target = "_blank"; rel = "noopener"; +part } else +part
 }
+
+// The tiles' icons, the phone's (snoozeChoices, dueChoices).
+internal fun snoozeIcon(c: SnoozeChoice) = when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.SIX_HOURS -> Icon.TWILIGHT; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.WEEK -> Icon.DATE_RANGE }
+internal fun dueIcon(c: DueChoice) = when (c) { DueChoice.TODAY -> Icon.TODAY; DueChoice.TOMORROW -> Icon.BEDTIME; DueChoice.NEXT_WEEK -> Icon.DATE_RANGE }
 
 // Opens a link's page in the detail panel, keeping the list as it is (the URL still changes, so reload
 // and back work). The page itself renders the list and the panel, for opening it directly.

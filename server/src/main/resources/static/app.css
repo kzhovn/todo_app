@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .more .menu { min-width: 300px; padding-bottom: 10px; }
 .menu-label { font-size: 11px; color: var(--muted); letter-spacing: .04em; padding: 8px 14px 6px; }
 .tiles { display: flex; gap: 6px; padding: 0 14px; }
-.more .menu .tile { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 6px; background: var(--tile); color: var(--accent); font-size: 11px; }
+.more .menu .tile, .pop .tile { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 6px; background: var(--tile); color: var(--accent); font-size: 11px; }
 .tile .icon { width: 17px; height: 17px; }
 .more .menu .menu-row { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .menu-row .icon { width: 16px; height: 16px; color: var(--muted); }
@@ -594,7 +594,19 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .focus-new { margin-top: 12px; }
 .pop .pop-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 3px; }
 .priority-high { color: var(--overdue); font-weight: 700; margin-left: 4px; }
-.date-quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+/* Start's and Due's popover (linkDatePill): Date | After… on top, then the fields and the row menu's tiles, or the
+   link search. Its wrapper is only there to be swapped. */
+.pill-wrap { display: contents; }
+.pop:has(.seg) { width: 330px; }
+.pop .seg { display: flex; width: 100%; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.pop .seg button { flex: 1; padding: 5px 0; font: inherit; font-size: 12px; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.pop .seg button + button { border-left: 1px solid var(--border); }
+.pop .seg button.on { background: var(--accent); color: var(--panel); }
+.date-pane, .link-pane { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.pop.linking .date-pane, .pop:not(.linking) .link-pane { display: none; }
+.date-quick.tiles { width: 100%; padding: 0; }
+.link-search { width: 100%; }
+.link-sugg { width: 100%; max-height: 260px; overflow-y: auto; }
 .focus-search-form { display: flex; align-items: center; gap: 8px; }
 .focus-search-form input[type=search] { flex: 1; }
 /* Folder mode: the sidebar's bar in the folder's colour, zoom buttons on folders, and Doing's line
