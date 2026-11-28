@@ -25,8 +25,41 @@ data class TaskContext(
     val titleWords: String? = null,
     @ColumnInfo(defaultValue = "1") val busyOnly: Boolean = true,
     // Any kind: the Events contexts that turn it off while they hold (@errands off while @busy).
-    @ColumnInfo(defaultValue = "") val offWhile: List<Long> = emptyList()
+    @ColumnInfo(defaultValue = "") val offWhile: List<Long> = emptyList(),
+    // Dates it's held Off (or On) as if by hand, set ahead in its editor ("Off Dec 21 – Jan 2"). See heldAt.
+    @ColumnInfo(defaultValue = "") val heldRanges: List<HeldRange> = emptyList()
 )
+
+// [from, until): whole days run from one midnight to the midnight after the last day.
+@Serializable
+data class HeldRange(val from: Long, val until: Long, val on: Boolean = false)
+
+// Held by hand, else by a range running now (overlapping, the one that started last), else null: its own rule.
+fun TaskContext.heldAt(now: Long): Boolean? = forced ?: rangeAt(now)?.on
+
+fun TaskContext.rangeAt(now: Long): HeldRange? = heldRanges.filter { now >= it.from && now < it.until }.maxByOrNull { it.from }
+
+// "Dec 21 – Jan 2", "Dec 4, 5:00 PM – Dec 7, 9:00 AM", "Dec 4, 1:00 PM – 5:00 PM": a time only where one was set,
+// and an end at midnight read as the day before it.
+fun rangeText(r: HeldRange): String {
+    val from = monthDay(r.from) + if (hasTime(r.from)) ", " + timeText(r.from) else ""
+    val sameDay = localDay(r.from) == localDay(if (hasTime(r.until)) r.until else r.until - 1)
+    val until = when {
+        sameDay && hasTime(r.until) -> timeText(r.until)
+        sameDay && !hasTime(r.from) -> return from
+        else -> endText(r.until)
+    }
+    return "$from – $until"
+}
+
+// A range's end as said: its day and time, or at midnight the day before ("Jan 2").
+private fun endText(until: Long) = if (hasTime(until)) monthDay(until) + ", " + timeText(until) else monthDay(until - 1)
+
+// The contexts lists' line for its ranges: the one running now ("Off until Jan 2 (scheduled)"), else the next ahead
+// ("Off Dec 21 – Jan 2"). Ended ones are left out (and dropped when it's next saved).
+fun scheduleText(context: TaskContext, now: Long): String? =
+    context.rangeAt(now)?.let { Labels.heldUntil(it.on, endText(it.until)) }
+        ?: context.heldRanges.filter { it.from > now }.minByOrNull { it.from }?.let { Labels.heldRange(it.on, rangeText(it)) }
 
 // What a context still needs before it can be saved (null: nothing), the same on every device.
 fun contextProblem(context: TaskContext, windows: List<ContextTimeWindow>): String? = when {

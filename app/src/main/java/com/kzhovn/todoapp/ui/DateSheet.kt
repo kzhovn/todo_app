@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DatePicker
+import com.kzhovn.todoapp.data.HeldRange
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -94,5 +98,52 @@ private fun DatePane(value: Long?, onDate: (Long?) -> Unit) {
             val picked = Instant.ofEpochMilli(state.selectedDateMillis ?: return@TextButton).atZone(ZoneOffset.UTC).toLocalDate()
             onDate(time?.let { atTime(dayStart(picked), it.hour, it.minute) } ?: dayStart(picked))
         }) { Text(Labels.OK) }
+    }
+}
+
+// A context's "+ Off for dates…": tap the first day and the last (one tap for a single day), then optionally a time
+// on either end, each beside its own day so it can't read as a daily window. No time: the whole day.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HeldRangeSheet(onSave: (HeldRange) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val state = rememberDateRangePickerState()
+    var startTime by remember { mutableStateOf<LocalTime?>(null) }
+    var endTime by remember { mutableStateOf<LocalTime?>(null) }
+    // The calendar works in UTC midnights; the app's dates are local.
+    fun utcDay(millis: Long?) = millis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+    val first = utcDay(state.selectedStartDateMillis)
+    val last = utcDay(state.selectedEndDateMillis) ?: first
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LedgerSearchBackground) {
+        Column {
+            DateRangePicker(state, title = null, headline = null, showModeToggle = false, modifier = Modifier.height(420.dp), colors = DatePickerDefaults.colors(containerColor = LedgerSearchBackground))
+            @Composable
+            fun End(label: String, day: LocalDate?, time: LocalTime?, whole: String, set: (LocalTime?) -> Unit) =
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    Text(label, fontSize = 14.sp, color = LedgerMuted)
+                    Spacer(Modifier.weight(1f))
+                    if (day != null) {
+                        Text(day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.US)) + " · ", fontSize = 14.sp, color = LedgerInk)
+                        Text(
+                            time?.let { timeText(atTime(dayStart(day), it.hour, it.minute)) } ?: whole, fontSize = 14.sp, color = LedgerAccent,
+                            modifier = Modifier.clickable {
+                                TimePickerDialog(context, { _, h, m -> set(LocalTime.of(h, m)) }, time?.hour ?: 9, time?.minute ?: 0, android.text.format.DateFormat.is24HourFormat(context)).show()
+                            }.padding(vertical = 8.dp)
+                        )
+                        if (time != null) Text("✕", fontSize = 13.sp, color = LedgerMuted, modifier = Modifier.clickable { set(null) }.padding(8.dp))
+                    }
+                }
+            End(Labels.STARTS, first, startTime, Labels.START_OF_DAY) { startTime = it }
+            End(Labels.ENDS, last, endTime, Labels.END_OF_DAY) { endTime = it }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                TextButton(onClick = onDismiss) { Text(Labels.CANCEL) }
+                Spacer(Modifier.width(8.dp))
+                TextButton(enabled = first != null, onClick = {
+                    val from = startTime?.let { atTime(dayStart(first!!), it.hour, it.minute) } ?: dayStart(first!!)
+                    val until = endTime?.let { atTime(dayStart(last!!), it.hour, it.minute) } ?: dayStart(last!!.plusDays(1))
+                    if (until > from) onSave(HeldRange(from, until))
+                }) { Text(Labels.SAVE) }
+            }
+        }
     }
 }

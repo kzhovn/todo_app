@@ -8,6 +8,10 @@ import com.kzhovn.todoapp.repository.ContextStates
 import com.kzhovn.todoapp.CalendarCache
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.forcedChoices
+import com.kzhovn.todoapp.ui.HeldRangeSheet
+import com.kzhovn.todoapp.data.scheduleText
+import com.kzhovn.todoapp.data.rangeText
+import com.kzhovn.todoapp.data.HeldRange
 import com.kzhovn.todoapp.data.forcedShown
 import com.kzhovn.todoapp.data.clockTime
 import androidx.core.content.ContextCompat
@@ -114,6 +118,8 @@ class ContextsActivity : ComponentActivity() {
             var titleWords by remember { mutableStateOf("") }
             var busyOnly by remember { mutableStateOf(true) }
             var offWhile by remember { mutableStateOf<List<Long>>(emptyList()) }
+            var heldRanges by remember { mutableStateOf<List<HeldRange>>(emptyList()) }
+            var addingRange by remember { mutableStateOf(false) }
             val calendars = remember { CalendarCache.data(this@ContextsActivity).calendars }
             // Preserves the stored satisfaction state while editing a PLACE context, since
             // wifiSsid gets prefilled from the saved row (not freshly captured) and may not
@@ -135,7 +141,7 @@ class ContextsActivity : ComponentActivity() {
             fun resetForm() {
                 editingContextId = null; name = ""; type = ContextType.PLACE
                 wifiSsid = null; windows = emptyList(); wifiSsidError = null
-                calendarIds = emptyList(); titleWords = ""; busyOnly = true; offWhile = emptyList()
+                calendarIds = emptyList(); titleWords = ""; busyOnly = true; offWhile = emptyList(); heldRanges = emptyList()
             }
 
             fun loadForEdit(ctx: TaskContext) {
@@ -147,6 +153,7 @@ class ContextsActivity : ComponentActivity() {
                     wifiSsidError = null
                     editingIsCurrentlySatisfied = ctx.isCurrentlySatisfied
                     calendarIds = ctx.calendarIds; titleWords = ctx.titleWords.orEmpty(); busyOnly = ctx.busyOnly; offWhile = ctx.offWhile
+                    heldRanges = ctx.heldRanges.filter { it.until > System.currentTimeMillis() }
                     windows = if (ctx.type == ContextType.TIME) contextRepository.getTimeWindows(ctx.id) else emptyList()
                 }
             }
@@ -181,7 +188,7 @@ class ContextsActivity : ComponentActivity() {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${ctx.name} — " + listOfNotNull(describeContext(ctx, windowsOf[ctx.id].orEmpty(), calendars, contexts), states.eventStateText(ctx.id)).joinToString(" · "),
+                                    text = "${ctx.name} — " + listOfNotNull(describeContext(ctx, windowsOf[ctx.id].orEmpty(), calendars, contexts), states.eventStateText(ctx.id), scheduleText(ctx, System.currentTimeMillis())).joinToString(" · "),
                                     fontSize = 14.sp, color = LedgerInk
                                 )
                                 Row(modifier = Modifier.padding(top = 4.dp)) {
@@ -291,6 +298,22 @@ class ContextsActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Dates it's held Off (or On) ahead of time; a filter-only one only goes Off. Ended ones are dropped on Save.
+                Text(Labels.OFF_FOR_DATES, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LedgerInk, modifier = Modifier.padding(top = 8.dp))
+                val now = System.currentTimeMillis()
+                heldRanges.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        SelectablePill(label = Labels.CONTEXT_FORCED.first { it.first == r.on }.second, selected = true, fontSize = 12.sp, verticalPadding = 3.dp, onClick = {
+                            if (type != ContextType.LABEL) heldRanges = heldRanges.toMutableList().also { it[i] = r.copy(on = !r.on) }
+                        })
+                        Text(rangeText(r), fontSize = 14.sp, color = LedgerInk, modifier = Modifier.padding(start = 8.dp))
+                        if (now >= r.from && now < r.until) Text(" now", fontSize = 11.sp, color = LedgerMuted)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Filled.Close, contentDescription = "Remove", tint = LedgerOverdue, modifier = Modifier.clickable { heldRanges = heldRanges - r })
+                    }
+                }
+                Text(Labels.ADD_DATES, color = LedgerAccent, fontSize = 13.sp, modifier = Modifier.clickable { addingRange = true }.padding(vertical = 6.dp))
+                if (addingRange) HeldRangeSheet(onSave = { heldRanges = (heldRanges + it).sortedBy { r -> r.from }; addingRange = false }, onDismiss = { addingRange = false })
                 Spacer(Modifier.height(12.dp))
                 Row {
                     Button(
@@ -305,6 +328,7 @@ class ContextsActivity : ComponentActivity() {
                                     titleWords = titleWords.trim().takeIf { it.isNotEmpty() && type == ContextType.EVENTS },
                                     busyOnly = type != ContextType.EVENTS || busyOnly,
                                     offWhile = offWhile,
+                                    heldRanges = heldRanges.filter { it.until > System.currentTimeMillis() }.map { if (type == ContextType.LABEL) it.copy(on = false) else it },
                                     isCurrentlySatisfied = if (editingContextId != null) {
                                         editingIsCurrentlySatisfied
                                     } else {

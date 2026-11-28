@@ -107,6 +107,16 @@ object Labels {
     val CONTEXT_FORCED = listOf(null to "Auto", true to "On", false to "Off")
     // Why a context holds or not now, under its name in the @ menu (ContextStates.why).
     fun switchedByHand(on: Boolean) = "switched ${if (on) "On" else "Off"}"
+    // A context's scheduled ranges (TaskContext.heldRanges), in its editor and the contexts lists.
+    fun heldUntil(on: Boolean, until: String) = "${if (on) "On" else "Off"} until $until (scheduled)"
+    fun heldRange(on: Boolean, range: String) = "${if (on) "On" else "Off"} $range"
+    const val OFF_FOR_DATES = "Off for dates"
+    const val ADD_DATES = "+ Off for dates…"
+    const val ADD_RANGE = "Add"
+    const val STARTS = "Starts"
+    const val ENDS = "Ends"
+    const val START_OF_DAY = "start of day"
+    const val END_OF_DAY = "end of day"
     fun onWifi(ssid: String, on: Boolean) = (if (on) "on " else "not on ") + ssid
     fun windowUntil(time: String) = "until $time"
     fun windowFrom(time: String, day: String?) = "from $time" + (day?.let { " $it" } ?: "")

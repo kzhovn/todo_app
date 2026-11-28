@@ -1,5 +1,9 @@
 package com.kzhovn.todoapp.repository
 
+import com.kzhovn.todoapp.data.dayStart
+import com.kzhovn.todoapp.data.scheduleText
+import com.kzhovn.todoapp.data.rangeAt
+import com.kzhovn.todoapp.data.heldAt
 import com.kzhovn.todoapp.data.isContainer
 import com.kzhovn.todoapp.data.isDoable
 import com.kzhovn.todoapp.data.CalendarEvent
@@ -93,11 +97,11 @@ fun computeActiveTasks(
         // turned off by hand, still does.
         val urgent = dues.at(task)?.let { dueStatus(it, now) != DueStatus.LATER } == true
         (effective.effectiveStartDate == null || effective.effectiveStartDate <= now) &&
-            effective.effectiveContextIds.all { isContextSatisfied(it) || (urgent && allContexts[it]?.let { c -> c.type == ContextType.TIME && c.forced == null } == true) }
+            effective.effectiveContextIds.all { isContextSatisfied(it) || (urgent && allContexts[it]?.let { c -> c.type == ContextType.TIME && c.heldAt(now) == null } == true) }
     }
 }
 
-// Whether each context holds now: as set by hand, else by its wifi, its time windows or its events, and not while a
+// Whether each context holds now: as set by hand (or by a range of dates, heldAt), else by its wifi, its time windows or its events, and not while a
 // context it's off while holds by itself (as set by hand, else by its own rule; no chains, so no loops). A filter-only
 // one always does, unless switched Off. Unknown ids hold.
 class ContextStates(
@@ -109,7 +113,7 @@ class ContextStates(
 
     fun holds(id: Long): Boolean {
         val ctx = byId[id] ?: return true
-        return ctx.forced ?: (ownHolds(ctx) && ctx.offWhile.none { other -> other != id && byId[other]?.let { it.forced ?: ownHolds(it) } == true })
+        return ctx.heldAt(now) ?: (ownHolds(ctx) && ctx.offWhile.none { other -> other != id && byId[other]?.let { it.heldAt(now) ?: ownHolds(it) } == true })
     }
 
     private fun ownHolds(ctx: TaskContext): Boolean =
@@ -118,7 +122,7 @@ class ContextStates(
 
     // "Off until 3:00 PM (Dentist)", "On until 5:00 PM (oncall for Payments)": why it's as it is now, when an event
     // decides it (not when set by hand).
-    fun eventStateText(id: Long): String? = byId[id]?.takeIf { it.forced == null }?.let { eventNow(id) }
+    fun eventStateText(id: Long): String? = byId[id]?.takeIf { it.heldAt(now) == null }?.let { eventNow(id) }
         ?.let { e -> Labels.untilEvent(holds(id), timeText(e.end), e.title) }
 
     // Why it holds or not now, for the @ menu: "switched Off", an event's text, "on HomeNet", "until 21:00",
@@ -126,6 +130,7 @@ class ContextStates(
     fun why(id: Long): String? {
         val ctx = byId[id] ?: return null
         ctx.forced?.let { return Labels.switchedByHand(it) }
+        if (ctx.rangeAt(now) != null) return scheduleText(ctx, now)
         eventStateText(id)?.let { return it }
         return when (ctx.type) {
             ContextType.LABEL -> Labels.LABEL_CONTEXT.lowercase()
@@ -177,16 +182,19 @@ private fun inWindow(w: ContextTimeWindow, currentMinuteOfDay: Int, todayMask: I
 
 fun contextHolds(ctx: TaskContext, windows: List<ContextTimeWindow>, now: Long): Boolean = contextHolds(ctx, windows, minuteOfDay(now), dayOfWeekMask(now))
 
-// Whether a task's contexts are off all of `day`: one is a time context (not switched by hand) with no window
-// touching it, counting one that spans midnight from the day before. Off for part of the day isn't. The nudges
-// don't count such days.
+// Whether a task's contexts are off all of `day`: one is switched Off by hand, held Off by a range covering the whole
+// day, or is a time context (not held either way) with no window touching it, counting one that spans midnight from
+// the day before. Off for part of the day isn't. The nudges don't count such days.
 fun offAllDay(contextIds: Set<Long>, contexts: Map<Long, TaskContext>, windows: Map<Long, List<ContextTimeWindow>>, day: LocalDate): Boolean {
     val bit = 1 shl (day.dayOfWeek.value % 7)
     val dayBefore = 1 shl (day.dayOfWeek.value - 1)
+    val (start, end) = dayStart(day) to dayStart(day.plusDays(1))
     return contextIds.any { id ->
-        contexts[id]?.let { it.type == ContextType.TIME && it.forced == null } == true && windows[id].orEmpty().none { w ->
-            w.daysMask and bit != 0 || (w.windowEndMinute < w.windowStartMinute && w.daysMask and dayBefore != 0)
-        }
+        val ctx = contexts[id] ?: return@any false
+        ctx.forced?.let { return@any !it }
+        if (ctx.heldRanges.any { !it.on && it.from <= start && it.until >= end }) return@any true
+        if (ctx.heldRanges.any { it.on && it.from < end && it.until > start }) return@any false
+        ctx.type == ContextType.TIME && windows[id].orEmpty().none { w -> w.daysMask and bit != 0 || (w.windowEndMinute < w.windowStartMinute && w.daysMask and dayBefore != 0) }
     }
 }
 

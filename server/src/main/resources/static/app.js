@@ -819,4 +819,62 @@
       if (agenda().day) el.querySelector(`.fc-daygrid-day[data-date="${agenda().day}"]`)?.classList.add("picked");
     });
   });
+
+  // A context's "Off for dates" (heldRangesField): a month to click the first day and the last on (one click: one day),
+  // a time beside each end, and Add, which makes a row with its hidden "range" ("from,until,1"); the form's Save keeps them.
+  document.querySelectorAll(".held-ranges").forEach((box) => {
+    const cal = box.querySelector(".range-cal");
+    const startTime = box.querySelector("[name=_rangeStartTime]"), endTime = box.querySelector("[name=_rangeEndTime]");
+    const dayName = (d) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    const short = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let month = new Date(today.getFullYear(), today.getMonth(), 1), first = null, last = null;
+    const draw = () => {
+      cal.innerHTML = "";
+      const head = document.createElement("div"); head.className = "range-month";
+      const nav = (text, step) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text;
+        b.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + step, 1); draw(); }; return b; };
+      const title = document.createElement("b"); title.textContent = month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      head.append(nav("‹", -1), title, nav("›", 1));
+      const grid = document.createElement("div"); grid.className = "range-grid";
+      "MTWTFSS".split("").forEach((l) => { const h = document.createElement("span"); h.className = "h"; h.textContent = l; grid.append(h); });
+      for (let i = 0; i < (month.getDay() + 6) % 7; i++) grid.append(document.createElement("span"));
+      for (let d = new Date(month); d.getMonth() === month.getMonth(); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        const day = new Date(d), b = document.createElement("button");
+        b.type = "button"; b.textContent = day.getDate(); b.disabled = day < today;
+        const end = last || first;
+        if (first && (+day === +first || +day === +end)) b.className = "on";
+        else if (first && day > first && day < end) b.className = "in";
+        b.onclick = () => { if (!first || last || day < first) { first = day; last = null; } else last = day; draw(); };
+        grid.append(b);
+      }
+      cal.append(head, grid);
+      box.querySelector(".range-start").textContent = first ? "Starts " + dayName(first) : "Starts";
+      box.querySelector(".range-end").textContent = first ? "Ends " + dayName(last || first) : "Ends";
+    };
+    const at = (day, time) => { const d = new Date(day); if (time) { const [h, m] = time.split(":"); d.setHours(+h, +m); } return d; };
+    const pill = (on) => (on ? "On" : "Off");
+    box.querySelector(".range-add").addEventListener("click", () => {
+      if (!first) return;
+      const end = last || first;
+      const from = at(first, startTime.value);
+      const until = endTime.value ? at(end, endTime.value) : new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1);
+      if (until <= from) return;
+      const t = (d, time) => short(d) + (time ? ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
+      const row = document.createElement("div"); row.className = "range-row";
+      row.innerHTML = `<input type="hidden" name="range"><button type="button" class="pill set range-on"></button><span></span><button type="button" class="range-drop" aria-label="Remove">✕</button>`;
+      row.querySelector("input").value = `${+from},${+until},0`;
+      row.querySelector(".range-on").textContent = pill(false);
+      row.querySelector("span").textContent = +first === +end && !startTime.value && !endTime.value ? short(first) : `${t(from, startTime.value)} – ${t(endTime.value ? until : end, endTime.value)}`;
+      box.querySelector(".range-rows").append(row);
+      first = last = null; startTime.value = endTime.value = ""; draw();
+    });
+    box.addEventListener("click", (e) => {
+      if (e.target.closest(".range-drop")) e.target.closest(".range-row").remove();
+      const on = e.target.closest(".range-on");
+      if (on) { const input = on.parentElement.querySelector("input"); const now = !input.value.endsWith(",1");
+        input.value = input.value.replace(/,[01]$/, now ? ",1" : ",0"); on.textContent = pill(now); }
+    });
+    draw();
+  });
 })();

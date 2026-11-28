@@ -801,3 +801,21 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 /* A maybe ("?" at the end of its title): dashed where events are outlined, hatched where they're filled. */
 .event-row.gcal-maybe, .agenda-day .allday.gcal-maybe { border-style: dashed; }
 .calendar .fc-event.gcal.gcal-maybe { border-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--cal) 18%, var(--bg)) 0 4px, var(--bg) 4px 8px) !important; }
+
+/* A context's "Off for dates": its ranges, then a small range calendar and a time beside each end (app.js). */
+.range-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+.range-row .now { font-size: 11px; color: var(--today); background: var(--today-bg); border-radius: 4px; padding: 1px 6px; }
+.range-row .range-drop { margin-left: auto; color: var(--overdue); }
+.range-pick { display: flex; gap: 18px; align-items: flex-start; margin-top: 8px; flex-wrap: wrap; }
+.range-cal { width: 230px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.range-month { display: flex; align-items: center; margin-bottom: 6px; }
+.range-month b { flex: 1; text-align: center; font-size: 13px; }
+.range-month button { padding: 0 8px; color: var(--accent); }
+.range-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12px; }
+.range-grid .h { color: var(--muted); font-size: 11px; }
+.range-grid button { padding: 4px 0; border-radius: 4px; }
+.range-grid button:disabled { color: var(--check); }
+.range-grid button.in { background: var(--accent-soft); color: var(--accent); }
+.range-grid button.on { background: var(--accent); color: #fff; }
+.range-ends { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.range-ends .range-add { align-self: flex-start; background: var(--accent); color: #fff; border-radius: 6px; padding: 4px 14px; }

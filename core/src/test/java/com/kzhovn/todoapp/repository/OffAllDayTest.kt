@@ -3,6 +3,8 @@ package com.kzhovn.todoapp.repository
 import com.kzhovn.todoapp.data.ContextTimeWindow
 import com.kzhovn.todoapp.data.ContextType
 import com.kzhovn.todoapp.data.TaskContext
+import com.kzhovn.todoapp.data.HeldRange
+import com.kzhovn.todoapp.data.dayStart
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -21,5 +23,15 @@ class OffAllDayTest {
         assertEquals(false, off(5, setOf(2L)))
         assertEquals(true, offAllDay(setOf(1L), mapOf(1L to nights), emptyMap(), LocalDate.of(2026, 11, 6)))
         assertEquals(false, offAllDay(setOf(1L), mapOf(1L to nights.copy(forced = true)), emptyMap(), LocalDate.of(2026, 11, 6)))
+    }
+
+    @Test fun `a context switched Off by hand, or held Off by a range covering the day, is off all day`() {
+        fun off(ctx: TaskContext, day: Int) = offAllDay(setOf(ctx.id), mapOf(ctx.id to ctx), emptyMap(), LocalDate.of(2026, 12, day))
+        assertEquals(true, off(home.copy(forced = false), 1))
+        val trip = HeldRange(dayStart(LocalDate.of(2026, 12, 4)), dayStart(LocalDate.of(2026, 12, 7)))
+        assertEquals(listOf(false, true, true, true, false), (3..7).map { off(home.copy(heldRanges = listOf(trip)), it) })
+        // Part of a day (from 5 PM) isn't all of it; switched On by hand, the range doesn't count.
+        assertEquals(false, off(home.copy(heldRanges = listOf(trip.copy(from = trip.from + 17 * 3_600_000L))), 4))
+        assertEquals(false, off(home.copy(heldRanges = listOf(trip), forced = true), 5))
     }
 }

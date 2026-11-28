@@ -2,6 +2,9 @@ package com.kzhovn.todoapp.server.web
 
 import com.kzhovn.todoapp.repository.ContextStates
 import kotlinx.html.noScript
+import com.kzhovn.todoapp.data.scheduleText
+import com.kzhovn.todoapp.data.rangeText
+import com.kzhovn.todoapp.data.HeldRange
 import com.kzhovn.todoapp.data.clockTime
 import com.kzhovn.todoapp.data.isDoable
 import com.kzhovn.todoapp.data.isLinkable
@@ -415,7 +418,13 @@ private fun parseContextForm(p: Parameters): ContextForm {
         calendarIds = if (type == ContextType.EVENTS) p.getAll("calendar").orEmpty() else emptyList(),
         titleWords = p["words"]?.trim()?.takeIf { it.isNotEmpty() && type == ContextType.EVENTS },
         busyOnly = type != ContextType.EVENTS || p["busyOnly"] != null,
-        offWhile = p.getAll("offWhile").orEmpty().mapNotNull { it.toLongOrNull() }
+        offWhile = p.getAll("offWhile").orEmpty().mapNotNull { it.toLongOrNull() },
+        // "from,until,1" (1: On) per range, written by app.js; ended ones and On for a filter-only one go.
+        heldRanges = p.getAll("range").orEmpty().mapNotNull { v ->
+            v.split(",").takeIf { it.size == 3 }?.let { (from, until, on) ->
+                HeldRange(from.toLongOrNull() ?: return@mapNotNull null, until.toLongOrNull() ?: return@mapNotNull null, on == "1" && type != ContextType.LABEL)
+            }
+        }.filter { it.until > it.from && it.until > System.currentTimeMillis() }.sortedBy { it.from }
     )
     return ContextForm(context, windows)
 }
@@ -486,6 +495,31 @@ private fun FlowContent.calendarSettings(service: TaskService) {
     }
 }
 
+// "Off for dates": the ranges as rows (an On/Off pill and ✕, a hidden "range" each), then a small range calendar
+// (app.js: click the first day and the last) with a time for each end, beside its day. Add makes a row; Save keeps them.
+private fun FlowContent.heldRangesField(c: TaskContext, now: Long) = div(classes = "field held-ranges") {
+    span(classes = "field-label") { +Labels.OFF_FOR_DATES }
+    div(classes = "range-rows") {
+        c.heldRanges.filter { it.until > now }.forEach { r ->
+            div(classes = "range-row") {
+                hiddenInput(name = "range") { value = "${r.from},${r.until},${if (r.on) 1 else 0}" }
+                button(type = ButtonType.button, classes = "pill set range-on") { +Labels.CONTEXT_FORCED.first { it.first == r.on }.second }
+                span { +rangeText(r) }
+                if (now >= r.from) span(classes = "now") { +"now" }
+                button(type = ButtonType.button, classes = "range-drop") { attributes["aria-label"] = "Remove"; +"✕" }
+            }
+        }
+    }
+    div(classes = "range-pick") {
+        div(classes = "range-cal") {}
+        div(classes = "range-ends") {
+            div { span(classes = "range-start") { +Labels.STARTS }; +" at "; timeInput(name = "_rangeStartTime") }
+            div { span(classes = "range-end") { +Labels.ENDS }; +" at "; timeInput(name = "_rangeEndTime") }
+            button(type = ButtonType.button, classes = "range-add") { +Labels.ADD_RANGE }
+        }
+    }
+}
+
 private fun HTML.contextsPage(service: TaskService, form: ContextForm) = shellPage(service, "Raspberry · Contexts", "/contexts") {
     div(classes = "contexts") {
         h1 { +"Contexts" }
@@ -495,7 +529,7 @@ private fun HTML.contextsPage(service: TaskService, form: ContextForm) = shellPa
         contexts.sortedBy { it.name.lowercase() }.forEach { c ->
             div(classes = "context-row") {
                 span(classes = "context-name") { +"@${c.name}" }
-                span(classes = "hint") { +listOfNotNull(describeContext(c, service.timeWindows(c.id), service.calendar().calendars, contexts), states.eventStateText(c.id)).joinToString(" · ") }
+                span(classes = "hint") { +listOfNotNull(describeContext(c, service.timeWindows(c.id), service.calendar().calendars, contexts), states.eventStateText(c.id), scheduleText(c, service.now())).joinToString(" · ") }
                 form(action = "/contexts/${c.id}/forced", method = FormMethod.post, classes = "pills context-forced") {
                     forcedChoices(c).forEach { (value, label) ->
                         button(type = ButtonType.submit, name = "forced", classes = if (forcedShown(c) == value) "pill set" else "pill") {
@@ -547,6 +581,7 @@ private fun HTML.contextsPage(service: TaskService, form: ContextForm) = shellPa
                     }
                 }
             }
+            heldRangesField(c, service.now())
             div(classes = "field place-only") {
                 span(classes = "field-label") { +"Wifi network name (SSID)" }
                 textInput(name = "ssid") { value = c.wifiSsid.orEmpty(); placeholder = "e.g. HomeNetwork" }

@@ -2,6 +2,8 @@ package com.kzhovn.todoapp.server
 
 import com.kzhovn.todoapp.sync.SyncRequest
 import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.HeldRange
+import com.kzhovn.todoapp.data.rangeText
 import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.ContextType
 import com.kzhovn.todoapp.data.DAY_MS
@@ -279,6 +281,22 @@ class WebTest {
         val back = noRedirects.submitForm("/contexts/${errands.id}/forced?back=%2Factive", parameters { append("forced", "auto") })
         assertEquals("/active", back.headers["Location"])
         assertTrue(client.get("/active").bodyAsText().contains(">Buy stamps<"))
+    }
+
+    @Test
+    fun `a context's ranges are saved from the editor, ended ones dropped, and a filter-only one only goes Off`() = web {
+        val noRedirects = createClient { followRedirects = false }
+        val day = 24 * 3_600_000L
+        val (ahead, ended) = (service.now() + day) to (service.now() - day)
+        noRedirects.submitForm("/contexts", parameters {
+            append("name", "home"); append("type", "PLACE"); append("ssid", "HomeNet")
+            append("range", "$ahead,${ahead + 3 * day},1"); append("range", "${ended - day},$ended,0"); append("range", "junk")
+        })
+        val home = service.contexts().single()
+        assertEquals(listOf(HeldRange(ahead, ahead + 3 * day, on = true)), home.heldRanges)
+        assertTrue(client.get("/contexts").bodyAsText().contains(Labels.heldRange(true, rangeText(home.heldRanges.single()))))
+        noRedirects.submitForm("/contexts", parameters { append("id", home.id.toString()); append("name", "errands"); append("type", "LABEL"); append("range", "$ahead,${ahead + day},1") })
+        assertEquals(false, service.contexts().single().heldRanges.single().on)
     }
 
     @Test
