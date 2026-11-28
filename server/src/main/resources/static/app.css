@@ -531,6 +531,9 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 /* Doing's quiet Waiting section, and a waiting item's hourglass wherever it shows. */
 .waiting-section { border-top: 1px solid var(--border); margin: 14px 12px 0; padding-top: 4px; }
 .waiting-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 0 2px 4px; }
+.doing-section { border-top: 1px solid var(--border); margin: 14px 0 0; padding-top: 4px; }
+.doing-section .waiting-label { margin-left: 16px; }
+.doing-section .row .title .edit { opacity: .8; }
 .waiting-row { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: 14px; color: var(--muted); }
 .waiting-row .waiting-mark { margin-left: 0; }
 .waiting-row a { color: var(--ink); opacity: .8; text-decoration: none; }

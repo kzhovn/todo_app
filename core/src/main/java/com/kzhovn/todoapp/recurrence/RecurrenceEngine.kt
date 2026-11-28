@@ -112,7 +112,13 @@ object RecurrenceEngine {
     // repeats every), and is promoted to Doing half an interval later (staleness 1.5), sorting as if due
     // then. The interval comes from the rule. A repeat with a due date of its own goes by that instead.
     // Before its first time, a repeat counts from when it was added.
-    fun staleAt(task: Task): Long? {
+    fun staleAt(task: Task): Long? = round(task)?.let { (start, next) -> start + (next - start) / 2 }
+
+    // Staleness 2: a whole round gone by undone. Doing's Repeats shows it in the overdue colour.
+    fun missedAt(task: Task): Long? = round(task)?.second
+
+    // When the repeat came back, and when its next time would be.
+    private fun round(task: Task): Pair<Long, Long>? {
         if (task.recurrenceType == null || task.dueDate != null || task.isComplete) return null
         val rule = task.recurrenceRule ?: return null
         val start = task.startDate ?: createdAt(task) ?: return null
@@ -120,7 +126,7 @@ object RecurrenceEngine {
             RecurrenceType.AFTER_COMPLETION -> afterCompletion(rule, start)
             RecurrenceType.RRULE -> nextRRuleOccurrence(start, rule.replace(COUNT_PART, ""), start)
         } ?: return null
-        return start + (next - start) / 2
+        return start to next
     }
 
     // "3" days, "2w" weeks, "1m" months (calendar months: Jan 31 + 1m is Feb's last day).

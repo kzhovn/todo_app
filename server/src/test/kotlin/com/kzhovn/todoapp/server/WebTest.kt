@@ -5,6 +5,7 @@ import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.ContextType
 import com.kzhovn.todoapp.data.DAY_MS
+import com.kzhovn.todoapp.data.RecurrenceType
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.checklistItems
 import com.kzhovn.todoapp.data.TaskType
@@ -609,6 +610,21 @@ class WebTest {
         val inspection = service.create(Task(title = "Landlord's inspection", type = TaskType.WAITING, dueDate = service.now() - 1000))
         service.purgeExpired()
         assertTrue(service.get(inspection.id)!!.isComplete)
+    }
+
+    @Test
+    fun `Doing holds repeats and next week's deadlines in sections under the list, and a star moves one up`() = web {
+        val day = 24 * 3600_000L
+        val ferns = service.create(Task(title = "Water the ferns", recurrenceType = RecurrenceType.AFTER_COMPLETION, recurrenceRule = "2", startDate = service.now() - 3 * day))
+        service.create(Task(title = "Book train", dueDate = service.now() + 3 * day))
+        service.create(Task(title = "Pay rent", dueDate = service.now() - day))
+        val doing = client.get("/doing").bodyAsText()
+        val (main, sections) = doing.substringBefore("Repeats · 1") to doing.substringAfter("Repeats · 1")
+        assertTrue(main.contains("Pay rent") && !main.contains("Water the ferns") && !main.contains("Book train"))
+        assertTrue(sections.contains("Water the ferns") && sections.contains("stale 2 days") && sections.contains("Coming up · 1"))
+        assertEquals("+ 1 repeat · 1 coming up", trayState(service, "doing").held)
+        client.post("/tasks/${ferns.id}/star?mode=DOING")
+        assertFalse(client.get("/doing").bodyAsText().contains("Repeats · "))
     }
 
     @Test

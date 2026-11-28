@@ -25,7 +25,7 @@ import com.kzhovn.todoapp.data.TaskContext
 import com.kzhovn.todoapp.data.nextForced
 import com.kzhovn.todoapp.repository.ContextRepository
 import com.kzhovn.todoapp.repository.TaskRepository
-import com.kzhovn.todoapp.repository.filterDoing
+import com.kzhovn.todoapp.repository.splitDoing
 import com.kzhovn.todoapp.data.waitingToCheck
 import com.kzhovn.todoapp.repository.RunningWait
 import com.kzhovn.todoapp.repository.runningWaits
@@ -95,6 +95,10 @@ class TaskListViewModel(
     private val _dueOutside = MutableStateFlow<List<Task>>(emptyList())
     val dueOutside: StateFlow<List<Task>> = _dueOutside
 
+    // Doing's Repeats and Coming up, under its main list (splitDoing).
+    private val _doingSections = MutableStateFlow(DoingSections(emptyList(), emptyList()))
+    val doingSections: StateFlow<DoingSections> = _doingSections
+
     // Doing's quiet Waiting section: waiting items whose check-in has come round (see waitingToCheck).
     private val _waiting = MutableStateFlow<List<Task>>(emptyList())
     val waiting: StateFlow<List<Task>> = _waiting
@@ -155,6 +159,7 @@ class TaskListViewModel(
         // Filtered by a context, its tasks show as if it held: they're what was asked for.
         val asIfOn = filters.contextId?.takeIf { it != SearchFilters.NO_CONTEXT }
         _dueOutside.value = emptyList()
+        _doingSections.value = DoingSections(emptyList(), emptyList())
         _waiting.value = (if (mode == TaskListMode.DOING) waitingToCheck(all, now).filter { inMode(it, folder, byId) } else emptyList()).matching { it }
         _running.value = (if (mode == TaskListMode.DOING) runningWaits(all, now).filter { inMode(it.wait, folder, byId) } else emptyList()).matching { it.wait }
         if (_waiting.value.isNotEmpty()) _waitingBlocks.value = waitingBlocks(_waiting.value, repository.getAllDependencyEdges(), byId)
@@ -165,15 +170,18 @@ class TaskListViewModel(
             // Overdue and due today first, like Doing (each folder section keeps that order).
             TaskListMode.ACTIVE -> urgentFirst(active().filter { inMode(it, folder, byId) }, now, _dues.value).matching { it }
             TaskListMode.DOING -> {
-                val doing = filterDoing(active(), now, _dues.value)
+                val lists = splitDoing(active(), now, _dues.value)
+                val doing = lists.main
                 _dueOutside.value = dueOutsideMode(doing, folder, byId, now, _dues.value).matching { it }
-                doing.filter { inMode(it, folder, byId) }.matching { it }
+                fun List<Task>.shown() = filter { inMode(it, folder, byId) }.matching { it }
+                _doingSections.value = DoingSections(lists.repeats.shown(), lists.comingUp.shown())
+                doing.shown()
             }
         }
         _keep.value = if (filtering && mode == TaskListMode.ALL) all.filter(matches).map { it.id }.toSet() else null
         val searching = query.isNotBlank() || picked.copy(contextId = null) != SearchFilters()
         _moreInAll.value = if (!searching || mode == TaskListMode.ALL) 0
-            else _tasks.value.map { it.id }.toSet().let { shownIds -> all.count { matches(it) && inMode(it, folder, byId) && it.id !in shownIds } }
+            else (_tasks.value + _doingSections.value.repeats + _doingSections.value.comingUp).map { it.id }.toSet().let { shownIds -> all.count { matches(it) && inMode(it, folder, byId) && it.id !in shownIds } }
     }
 
     // Projects whose subtasks are all done, waiting on "complete it or add the next step".
@@ -219,3 +227,5 @@ class TaskListViewModel(
     // The answer to that question (planCompleteChoosing).
     fun completeChoosing(taskId: Long, moveOut: Boolean) = act { repository.completeChoosing(taskId, moveOut, clock()) }
 }
+
+class DoingSections(val repeats: List<Task>, val comingUp: List<Task>)

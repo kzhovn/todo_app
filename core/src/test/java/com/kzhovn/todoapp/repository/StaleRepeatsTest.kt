@@ -14,14 +14,23 @@ class StaleRepeatsTest {
     private val plants = Task(id = 1, title = "Water plants", recurrenceType = RecurrenceType.AFTER_COMPLETION, recurrenceRule = "4", startDate = start)
 
     @Test
-    fun `a repeat is promoted to Doing half an interval past its start, stalest first`() {
+    fun `a repeat goes into Doing's Repeats half an interval past its start, stalest first`() {
         assertEquals(start + 2 * day, RecurrenceEngine.staleAt(plants))
-        assertEquals(emptyList<Task>(), filterDoing(listOf(plants), start + day))
-        assertEquals(listOf(plants), filterDoing(listOf(plants), start + 2 * day))
+        assertEquals(emptyList<Task>(), splitDoing(listOf(plants), start + day).repeats)
+        assertEquals(listOf(plants), splitDoing(listOf(plants), start + 2 * day).repeats)
         val sheets = Task(id = 2, title = "Wash sheets", recurrenceType = RecurrenceType.AFTER_COMPLETION, recurrenceRule = "2w", startDate = start - 10 * day)
-        val starred = Task(id = 3, title = "Starred", isStarred = true)
-        // Sheets went stale (day 7 of 14) three days before the plants did: they lead, then plants, then the rest.
-        assertEquals(listOf("Wash sheets", "Water plants", "Starred"), filterDoing(listOf(starred, plants, sheets), start + 3 * day).map { it.title })
+        // Sheets went stale (day 7 of 14) three days before the plants did: they lead.
+        val doing = splitDoing(listOf(plants, sheets), start + 3 * day)
+        assertEquals(listOf("Wash sheets", "Water plants"), doing.repeats.map { it.title })
+        assertEquals(emptyList<Task>(), doing.main)
+    }
+
+    @Test
+    fun `a stale repeat says how long, and turns missed once a whole round has gone by`() {
+        assertNull(staleTail(plants, start + day))
+        staleTail(plants, start + 3 * day)!!.let { assertEquals(Staleness.STALE to 1, it.level to it.days) }
+        staleTail(plants, start + 4 * day)!!.let { assertEquals(Staleness.MISSED to 2, it.level to it.days) }
+        assertEquals("stale" to "stale 3 days", com.kzhovn.todoapp.data.Labels.stale(0) to com.kzhovn.todoapp.data.Labels.stale(3))
     }
 
     @Test

@@ -116,6 +116,7 @@ import com.kzhovn.todoapp.ui.OutlinerScreen
 import com.kzhovn.todoapp.ui.TaskEditActivity
 import com.kzhovn.todoapp.ui.TaskListMode
 import com.kzhovn.todoapp.ui.TaskListScreen
+import com.kzhovn.todoapp.ui.QuietLabel
 import com.kzhovn.todoapp.ui.TaskListViewModel
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
 import com.kzhovn.todoapp.ui.theme.LedgerAccentInk
@@ -369,7 +370,8 @@ class MainActivity : ComponentActivity() {
                                         .putExtra(QuickAddActivity.EXTRA_STARRED, starred)
                                 )
                             },
-                            sectioned = selectedMode == TaskListMode.ACTIVE
+                            sectioned = selectedMode == TaskListMode.ACTIVE,
+                            doing = selectedMode == TaskListMode.DOING
                         ) }
                         val moreInAll by viewModel.moreInAll.collectAsState()
                         if (moreInAll > 0) Text(
@@ -485,9 +487,8 @@ internal fun WaitingSection(
 ) {
     var menuId by remember { mutableStateOf<Long?>(null) }
     val now = System.currentTimeMillis()
+    QuietLabel(Labels.WAITING)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        HorizontalDivider(color = LedgerBorder, modifier = Modifier.padding(top = 10.dp))
-        Text(Labels.WAITING.uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp, color = LedgerMuted, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp))
         tasks.forEach { task ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(task.id) }, onLongClick = { menuId = task.id })) {
                 WaitingMark(32.dp, 18.dp) { onResolved(task.id) }

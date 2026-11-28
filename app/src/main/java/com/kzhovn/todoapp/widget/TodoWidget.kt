@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.sp
 import com.kzhovn.todoapp.MainActivity
 import com.kzhovn.todoapp.TodoApp
 import com.kzhovn.todoapp.quickadd.QuickAddActivity
-import com.kzhovn.todoapp.repository.filterDoing
+import com.kzhovn.todoapp.data.Task
+import com.kzhovn.todoapp.repository.DoingLists
+import com.kzhovn.todoapp.repository.splitDoing
 import com.kzhovn.todoapp.data.DueDates
 import com.kzhovn.todoapp.ui.TaskEditActivity
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
@@ -100,25 +102,32 @@ class TodoWidget : GlanceAppWidget() {
         val folderId = prefs[WIDGET_FOLDER_KEY]
 
         val repository = (context.applicationContext as TodoApp).repository
-        suspend fun load(): Pair<List<WidgetTaskRow>, String> {
+        // The rows, the header, and Doing's line for what it holds below the main list.
+        suspend fun load(): Triple<List<WidgetTaskRow>, String, String?> {
             val now = System.currentTimeMillis()
             val allTasks = repository.listedTasks(now)
             val allById = allTasks.associateBy { it.id }
             val edges = repository.getAllDependencyEdges()
+            var doing: DoingLists? = null
             val listed = when (mode) {
                 WidgetMode.ALL -> TodoWidgetPresenter.allOpen(allTasks, allById)
                 else -> {
                     val active = repository.getActiveTasksFrom(allTasks, repository.getAllTaskContexts(), now)
-                    if (mode == WidgetMode.ACTIVE) active else filterDoing(active, now, DueDates(allTasks, edges))
+                    if (mode == WidgetMode.ACTIVE) active else splitDoing(active, now, DueDates(allTasks, edges)).also { doing = it }.main
                 }
             }
             // A widget fixed to a folder keeps it; otherwise it follows folder mode.
             val shownFolder = folderId ?: modeFolder(AppSettings.modeFolderId(context), allById)?.id
-            val tasks = listed.filter { shownFolder == null || isUnder(it, shownFolder, allById) }
+            fun List<Task>.shown() = filter { shownFolder == null || isUnder(it, shownFolder, allById) }
+            val tasks = listed.shown()
+            val held = doing?.let { Labels.doingHeld(it.repeats.shown().size, it.comingUp.shown().size) }
             val folderName = shownFolder?.let { allById[it]?.title }
-            return TodoWidgetPresenter.rows(tasks, allTasks, edges, now, urgentOnTop = mode != WidgetMode.ALL) to
+            return Triple(
+                TodoWidgetPresenter.rows(tasks, allTasks, edges, now, urgentOnTop = mode != WidgetMode.ALL),
                 // How many it holds, beside its name: "ACTIVE 17 · Work".
-                "${mode.label.uppercase()} ${tasks.size}" + folderName?.let { " · $it" }.orEmpty()
+                "${mode.label.uppercase()} ${tasks.size}" + folderName?.let { " · $it" }.orEmpty(),
+                held
+            )
         }
         val initial = load()
         // Reloaded whenever a task, context or dependency changes. A widget's session outlives a single
@@ -140,7 +149,7 @@ class TodoWidget : GlanceAppWidget() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         provideContent {
-            val (rows, header) = updates.collectAsState(initial).value
+            val (rows, header, held) = updates.collectAsState(initial).value
             Column(modifier = GlanceModifier.fillMaxSize().background(fixed(LedgerBackground)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -189,7 +198,7 @@ class TodoWidget : GlanceAppWidget() {
                 }
                 if (rows.isEmpty()) {
                     Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.fillMaxSize()) {
-                        Text(Labels.NOTHING_HERE, style = TextStyle(color = fixed(LedgerMuted), fontSize = 15.sp))
+                        Text(held ?: Labels.NOTHING_HERE, style = TextStyle(color = fixed(LedgerMuted), fontSize = 15.sp))
                     }
                 } else {
                     val expanded = currentState(WIDGET_EXPANDED_KEY).orEmpty()
@@ -203,6 +212,11 @@ class TodoWidget : GlanceAppWidget() {
                             when (entry) {
                                 is WidgetTaskRow -> WidgetRow(entry, entry.id.toString() in expanded)
                                 is Pair<*, *> -> WidgetChildRow(entry.first as WidgetTaskRow, entry.second as WidgetChild)
+                            }
+                        }
+                        held?.let { line ->
+                            item(itemId = Long.MIN_VALUE) {
+                                Text(line, style = TextStyle(color = fixed(LedgerMuted), fontSize = 12.sp), modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp))
                             }
                         }
                     }

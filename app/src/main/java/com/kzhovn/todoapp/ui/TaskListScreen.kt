@@ -124,6 +124,8 @@ import com.kzhovn.todoapp.ui.theme.LedgerMuted
 import com.kzhovn.todoapp.ui.theme.LedgerOverdue
 import com.kzhovn.todoapp.ui.theme.LedgerStar
 import com.kzhovn.todoapp.ui.theme.folderColors
+import com.kzhovn.todoapp.repository.Staleness
+import com.kzhovn.todoapp.repository.staleTail
 
 @Composable
 fun TaskListScreen(
@@ -135,9 +137,12 @@ fun TaskListScreen(
     onAddSubtask: (Long) -> Unit,
     selectedIds: Set<Long> = emptySet(),
     // Active's layout: foldable sections by top-level folder (see sectionsByTopFolder).
-    sectioned: Boolean = false
+    sectioned: Boolean = false,
+    // Doing's: Repeats and Coming up under the list, stale repeats coloured.
+    doing: Boolean = false
 ) {
     val tasks by viewModel.tasks.collectAsState()
+    val doingSections by viewModel.doingSections.collectAsState()
     val subtaskCounts by viewModel.subtaskCounts.collectAsState()
     val allById by viewModel.allById.collectAsState()
     val dues by viewModel.dues.collectAsState()
@@ -153,7 +158,7 @@ fun TaskListScreen(
         // The bar shows the nearest folder ancestor's color, even for a subtask of a task.
         val barColor = nearestFolder(task, allById)?.let { colors[it.id] } ?: LedgerBorder
         val notesLine = viewModel.searchQuery?.let { notesMatch(task, it) }
-        val row = @Composable { TaskRow(task, dues.of(task), subtaskCounts[task.id], barColor, task.id in selectedIds, subtaskParentTitle(task, allById), onCheck, onStar, onEdit, onSnooze, notesLine, inOrderStep = allById[task.parentId]?.sequential == true) }
+        val row = @Composable { TaskRow(task, dues.of(task), subtaskCounts[task.id], barColor, task.id in selectedIds, subtaskParentTitle(task, allById), onCheck, onStar, onEdit, onSnooze, notesLine, inOrderStep = allById[task.parentId]?.sequential == true, showStale = doing) }
         // Swipe right to add a subtask (a checklist's are items), as in the All tree.
         SwipeToAddSubtask({ onAddSubtask(task.id) }, row)
         if (!last) HorizontalDivider(color = LedgerBorder)
@@ -163,6 +168,13 @@ fun TaskListScreen(
     LazyColumn {
         if (!sectioned) {
             itemsIndexed(tasks, key = { _, task -> task.id }) { index, task -> Row(task, last = index == tasks.lastIndex) }
+            // Doing's sections: ordinary rows (a star moves one up into the list), under a quiet label like Waiting's.
+            if (doing) listOf(Labels.REPEATS to doingSections.repeats, Labels.COMING_UP to doingSections.comingUp).forEach { (label, sectionTasks) ->
+                if (sectionTasks.isNotEmpty()) {
+                    item(key = "doing-$label") { QuietLabel("$label · ${sectionTasks.size}") }
+                    itemsIndexed(sectionTasks, key = { _, task -> task.id }) { index, task -> Row(task, last = index == sectionTasks.lastIndex) }
+                }
+            }
         } else {
             sections.forEach { (folder, sectionTasks) ->
                 // The folderless section folds under id 0.
@@ -180,6 +192,13 @@ fun TaskListScreen(
             }
         }
     }
+}
+
+// A quiet section's heading under a hairline: Doing's Repeats, Coming up and Waiting.
+@Composable
+internal fun QuietLabel(text: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    HorizontalDivider(color = LedgerBorder, modifier = Modifier.padding(top = 10.dp))
+    Text(text.uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp, color = LedgerMuted, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp))
 }
 
 // A divider: "Work · 5" centered between two rules in the folder's colour.
@@ -246,14 +265,16 @@ internal fun TaskRow(
     onSnooze: (Long, Long) -> Unit,
     notesLine: String? = null, // search: the line of the notes it matched
     tag: String? = null, // the calendar: what put it on its day ("starts", "reminder 5:00 PM"), said in place of a start to come
-    inOrderStep: Boolean = false // a step of an in-order parent: its menu can free the next step, and ↷ shows it has
+    inOrderStep: Boolean = false, // a step of an in-order parent: its menu can free the next step, and ↷ shows it has
+    showStale: Boolean = false // Doing: a stale repeat is coloured as if due today, one a whole round late as overdue
 ) {
     var showSnoozeMenu by remember { mutableStateOf(false) }
     // Due styling tracks the *displayed* (inherited) due date, not the task's own possibly-null field,
     // or an inherited due date would render in the neutral colour.
     val now = System.currentTimeMillis()
     val due = shownDue?.takeUnless { task.isComplete || task.isTimedWait } // a timed wait shows its time left instead
-    val status = due?.let { dueStatus(it.at, now) }
+    val stale = if (showStale && due == null && !task.isComplete) staleTail(task, now) else null
+    val status = due?.let { dueStatus(it.at, now) } ?: stale?.let { if (it.level == Staleness.MISSED) DueStatus.OVERDUE else DueStatus.TODAY }
     // A month-old maybe is dimmed (backburner) but stays listed.
     val dim = if (task.isBackburner(now)) BACKBURNER_ALPHA else 1f
     Box(Modifier.background(if (selected) LedgerAccentSoft else Color.Transparent).alpha(dim)) {
@@ -286,6 +307,10 @@ internal fun TaskRow(
                             // One taken from a task waiting on this one is in italics and names it.
                             val italic = if (due.forTask != null) FontStyle.Italic else null
                             withStyle(SpanStyle(color = color, fontWeight = FontWeight.Normal, fontSize = 12.sp, fontStyle = italic)) { append("  · ${dueText(due, now)}") }
+                        }
+                        if (stale != null) {
+                            val color = if (stale.level == Staleness.MISSED) LedgerOverdue else LedgerDueTodayText
+                            withStyle(SpanStyle(color = color, fontWeight = FontWeight.Normal, fontSize = 12.sp)) { append("  · ${Labels.stale(stale.days)}") }
                         }
                         // A start still to come (the All tree shows snoozed and future tasks), or a waiting item's own line, as on the web.
                         val later = tag ?: laterText(task, now)

@@ -1,6 +1,7 @@
 package com.kzhovn.todoapp.server.web
 
 import com.kzhovn.todoapp.data.waitingBlocks
+import com.kzhovn.todoapp.repository.DoingLists
 import com.kzhovn.todoapp.repository.RunningWait
 import com.kzhovn.todoapp.repository.ContextSummary
 import com.kzhovn.todoapp.repository.contextSummaries
@@ -156,15 +157,19 @@ class ListData(
     val doing: List<Task> by lazy { service.doing(active) }
     // Filtered by a context, its tasks show as if it held (they're what was asked for); the sidebar's counts don't.
     private val shownActive: List<Task> by lazy { contextId?.let { service.active(asIfOn = it) } ?: active }
+    private val doingLists: DoingLists? = if (mode == ListMode.DOING) service.doingLists(shownActive) else null
+    // Doing's sections under the main list (`tasks`).
+    val repeats: List<Task> = doingLists?.repeats.orEmpty().matching { it }
+    val comingUp: List<Task> = doingLists?.comingUp.orEmpty().matching { it }
     val tasks: List<Task> = when (mode) {
-        ListMode.DOING -> if (contextId == null) doing else service.doing(shownActive)
+        ListMode.DOING -> doingLists!!.main
         ListMode.ACTIVE -> shownActive
         ListMode.ALL, ListMode.CALENDAR -> emptyList() // the tree is rendered from `roots`, the calendar from `agenda`
     }.matching { it }
     // Searching Doing or Active: the matches that list doesn't show (not doable yet, or done), which All has.
     val moreInAll: Int by lazy {
         if (!search.searching || mode !in setOf(ListMode.DOING, ListMode.ACTIVE)) 0
-        else tasks.map { it.id }.toSet().let { shown -> all.count { matches(it) && inMode(it, modeFolder?.id, byId) && it.id !in shown } }
+        else (tasks + repeats + comingUp).map { it.id }.toSet().let { shown -> all.count { matches(it) && inMode(it, modeFolder?.id, byId) && it.id !in shown } }
     }
     // The All tree, searched: a match's parents are there to place it, muted.
     fun onlyAParent(task: Task) = filtering && mode == ListMode.ALL && !matches(task)

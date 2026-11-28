@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.server
 
+import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.quickadd.quickAddTargets
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.formatDuration
@@ -43,7 +44,9 @@ data class TrayState(
     // Folder mode: the folder every device is zoomed into, and the folders to pick one from (indented
     // by depth, in tree order). Modes only with a list.
     val mode: FolderRow? = null,
-    val modes: List<FolderRow> = emptyList()
+    val modes: List<FolderRow> = emptyList(),
+    // Doing's line under its rows for what it holds below the main list (Labels.doingHeld).
+    val held: String? = null
 )
 
 @Serializable
@@ -76,7 +79,8 @@ fun trayState(service: TaskService, list: String?): TrayState {
     val all = service.tasks()
     val byId = all.associateBy { it.id }
     val active = service.active()
-    val doing = service.doing(active)
+    val doingLists = service.doingLists(active)
+    val doing = doingLists.main
     val mode = service.modeFolder()
     val allOpen = TodoWidgetPresenter.allOpen(all, byId).filter { inMode(it, mode?.id, byId) }
     fun rows(tasks: List<Task>, urgentOnTop: Boolean) = TodoWidgetPresenter.rows(tasks, all, service.dependencyEdges(), service.now(), urgentOnTop).take(MAX_ROWS)
@@ -98,7 +102,8 @@ fun trayState(service: TaskService, list: String?): TrayState {
     val defaultFolder = if (!withList) null else service.defaultFolderId()
     // The same folders, in the same tree, as the phone's and the web's mode pickers.
     val modes = if (!withList) emptyList() else folderTree(all.filter { it.type == TaskType.FOLDER }).map { (f, depth) -> FolderRow(f.id, f.title, depth = depth) }
-    return TrayState(pinned, TrayCounts(doing.size, active.size, allOpen.size), list, rows, focus, service.now(), folders, defaultFolder, mode?.let { FolderRow(it.id, it.title) }, modes)
+    return TrayState(pinned, TrayCounts(doing.size, active.size, allOpen.size), list, rows, focus, service.now(), folders, defaultFolder, mode?.let { FolderRow(it.id, it.title) }, modes,
+        held = if (list == "doing") Labels.doingHeld(doingLists.repeats.size, doingLists.comingUp.size) else null)
 }
 
 // Bearer-token protected like /sync, so it's served even where the web pages aren't.

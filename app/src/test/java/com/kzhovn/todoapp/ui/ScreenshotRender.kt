@@ -91,6 +91,32 @@ class ScreenshotRender {
     }
 
     @Test
+    fun doingSections() {
+        if (dir == null) return
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.kzhovn.todoapp.data.TodoDatabase::class.java).allowMainThreadQueries()
+            .setQueryExecutor { it.run() }.setTransactionExecutor { it.run() }.build()
+        val alarms = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        val repository = com.kzhovn.todoapp.repository.TaskRepository(db.taskDao(), com.kzhovn.todoapp.notifications.ReminderScheduler(context, alarms), db.taskContextDao())
+        val today = java.time.LocalDate.now()
+        fun on(days: Long) = com.kzhovn.todoapp.data.dayStart(today.plusDays(days))
+        val after = com.kzhovn.todoapp.data.RecurrenceType.AFTER_COMPLETION
+        kotlinx.coroutines.runBlocking {
+            listOf(
+                Task(title = "Pay rent", dueDate = on(-1)), Task(title = "Reply to Meera about the room", isStarred = true),
+                Task(title = "Wipe the counters", recurrenceType = after, recurrenceRule = "2", startDate = on(-3)),
+                Task(title = "Water the ferns", recurrenceType = after, recurrenceRule = "4", startDate = on(-3)),
+                Task(title = "Dentist forms", dueDate = on(3)), Task(title = "Book train to Leeds", dueDate = on(5)),
+            ).forEach { repository.createTask(it) }
+        }
+        val viewModel = TaskListViewModel(repository, com.kzhovn.todoapp.repository.ContextRepository(db.taskContextDao()))
+        viewModel.load(TaskListMode.DOING)
+        compose.setContent { LedgerTheme { TaskListScreen(viewModel, {}, {}, {}, { _, _ -> }, {}, doing = true) } }
+        compose.waitForIdle()
+        draw(compose.activity.window.decorView, "doing-sections")
+    }
+
+    @Test
     fun calendar() = drawCalendar(week = false)
 
     @Test

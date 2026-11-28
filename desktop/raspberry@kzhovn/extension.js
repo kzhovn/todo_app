@@ -253,6 +253,8 @@ class Indicator extends PanelMenu.Button {
         if (loaded && total > rows.length) {
             list.add_child(this._button({label: `${total - rows.length} more in the full list…`, style_class: 'rb-more'}, () => this._open(`/${this._mode}`)));
         }
+        // Doing's repeats and next week's deadlines, held below the main list: one line, opening the full Doing.
+        if (loaded && this._state.held) list.add_child(this._button({label: this._state.held, style_class: 'rb-more'}, () => this._open('/doing')));
         const scroll = new St.ScrollView({style_class: 'rb-scroll', hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC});
         scroll.set_child(list);
         this._popup.add_child(scroll);

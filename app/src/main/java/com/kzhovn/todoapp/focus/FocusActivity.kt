@@ -69,7 +69,7 @@ import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.dueStatus
 import com.kzhovn.todoapp.data.dueText
 import com.kzhovn.todoapp.notifications.PinnedTask
-import com.kzhovn.todoapp.repository.filterDoing
+import com.kzhovn.todoapp.repository.splitDoing
 import com.kzhovn.todoapp.ui.TaskCheckbox
 import com.kzhovn.todoapp.ui.TaskPickerDialog
 import com.kzhovn.todoapp.ui.CompleteSubtasksDialog
@@ -151,7 +151,7 @@ class FocusActivity : ComponentActivity() {
                     // In folder mode, the mode's tasks (its search too).
                     val mode = modeFolder(AppSettings.modeFolderId(this@FocusActivity), byId)?.id
                     val active = repository.getActiveTasksFrom(all, contexts, now).filter { inMode(it, mode, byId) }
-                    val doing = filterDoing(active, now, DueDates(all, repository.getAllDependencyEdges()))
+                    val doing = splitDoing(active, now, DueDates(all, repository.getAllDependencyEdges()))
                     return focusLists(active, doing, all.filter { inMode(it, mode, byId) }, finished, byId)
                 }
 

@@ -95,6 +95,8 @@ import com.kzhovn.todoapp.repository.InheritedField
 import com.kzhovn.todoapp.repository.computeActiveTasks
 import com.kzhovn.todoapp.repository.asIfOn
 import com.kzhovn.todoapp.repository.filterDoing
+import com.kzhovn.todoapp.repository.DoingLists
+import com.kzhovn.todoapp.repository.splitDoing
 import com.kzhovn.todoapp.sync.CONTEXTS
 import com.kzhovn.todoapp.sync.DELETED_AT
 import com.kzhovn.todoapp.sync.SyncRow
@@ -288,6 +290,9 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
 
     // Doing out of an Active list already worked out (a page needs both).
     fun doing(active: List<Task>): List<Task> = filterDoing(active, clock(), dueDates())
+
+    // With Doing's Repeats and Coming up, for the lists that show them.
+    fun doingLists(active: List<Task>): DoingLists = splitDoing(active, clock(), dueDates())
 
     // Doing's line under the list in a mode: what's due today or overdue outside it.
     fun dueOutsideMode(): List<Task> = dueOutsideMode(doing(null), modeFolderId(), tasks().associateBy { it.id }, clock(), dueDates())

@@ -161,6 +161,15 @@ object Labels {
     const val FOLDER = "Folder"
     const val CHECKLIST = "Checklist"
     const val WAITING = "Waiting"
+    // Doing's sections under the main list (DoingLists).
+    const val REPEATS = "Repeats"
+    const val COMING_UP = "Coming up"
+    // A stale repeat's tail in Repeats: "stale", "stale 3 days".
+    fun stale(days: Int) = if (days < 1) "stale" else "stale $days ${if (days == 1) "day" else "days"}"
+    // Under the widget's and top bar's Doing, which only show the main list: "+ 4 repeats · 3 coming up".
+    fun doingHeld(repeats: Int, comingUp: Int): String? = listOfNotNull(
+        repeats.takeIf { it > 0 }?.let { "$it ${if (it == 1) "repeat" else "repeats"}" }, comingUp.takeIf { it > 0 }?.let { "$it coming up" }
+    ).takeIf { it.isNotEmpty() }?.joinToString(" · ", prefix = "+ ")
     // A waiting item's section in the editor, and its actions.
     const val CHECK_IN = "Check in"
     const val NEXT_CHECK_IN = "Next check-in"

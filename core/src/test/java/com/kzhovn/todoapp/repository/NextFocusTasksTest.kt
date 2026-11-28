@@ -45,7 +45,7 @@ class NextFocusTasksTest {
         val starred = Task(id = 4, title = "Starred", isStarred = true)
         val later = Task(id = 5, title = "Later", startDate = Long.MAX_VALUE)
         val all = listOf(project, done, step2, starred, later)
-        val lists = focusLists(listOf(step2, starred), listOf(starred), all, done, all.associateBy { it.id })
+        val lists = focusLists(listOf(step2, starred), DoingLists(listOf(starred), emptyList(), emptyList()), all, done, all.associateBy { it.id })
         assertEquals(listOf("Doing" to listOf(step2, starred), "Active" to listOf(step2, starred)), lists.take(2))
         assertEquals(setOf(step2, starred, later), lists[2].second.toSet()) // the project and the done step aren't offered
     }

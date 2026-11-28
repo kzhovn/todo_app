@@ -231,7 +231,7 @@ fun FlowContent.focusCandidates(service: TaskService, finished: Task?, query: St
     val candidates = if (query.isBlank()) {
         val active = service.active()
         val mode = service.modeFolderId()
-        val lists = focusLists(active, service.doing(active), all.filter { inMode(it, mode, byId) }, finished, byId)
+        val lists = focusLists(active, service.doingLists(active), all.filter { inMode(it, mode, byId) }, finished, byId)
         val chosen = list?.takeIf { it in lists.indices } ?: lists.indexOfFirst { it.second.isNotEmpty() }.coerceAtLeast(0)
         div(classes = "focus-chips") {
             lists.forEachIndexed { i, (label, tasks) ->

@@ -38,6 +38,8 @@ import com.kzhovn.todoapp.data.subtaskCounts
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.waitingFor
+import com.kzhovn.todoapp.repository.Staleness
+import com.kzhovn.todoapp.repository.staleTail
 import com.kzhovn.todoapp.data.checkInEvery
 import com.kzhovn.todoapp.data.SnoozeChoice
 import com.kzhovn.todoapp.data.DueChoice
@@ -265,7 +267,7 @@ fun DIV.listContents(data: ListData) {
         tree(data, data.roots, parentId = null, depth = 0)
     } else if (data.mode == ListMode.CALENDAR) {
         agendaContents(data)
-    } else if (data.tasks.isEmpty()) {
+    } else if (data.tasks.isEmpty() && data.repeats.isEmpty() && data.comingUp.isEmpty()) {
         p(classes = "empty") { +Labels.NOTHING_HERE }
     } else if (data.mode == ListMode.ACTIVE) {
         // Foldable sections by top-level folder, like the phone's Active.
@@ -288,6 +290,9 @@ fun DIV.listContents(data: ListData) {
         }
     } else {
         data.tasks.forEach { taskRow(data, it, depth = 0) }
+        // Doing's Repeats and Coming up: ordinary rows (a star moves one up into the list), quieter, like Waiting.
+        doingSection(data, Labels.REPEATS, data.repeats)
+        doingSection(data, Labels.COMING_UP, data.comingUp)
     }
     if (data.moreInAll > 0) a(href = data.pathOf(ListMode.ALL), classes = "more-in-all") { +Labels.moreInAll(data.moreInAll) }
     // Folder mode hides the rest; this keeps it from hiding something due today.
@@ -309,6 +314,14 @@ fun DIV.listContents(data: ListData) {
                 waitingMenu(t)
             }
         }
+    }
+}
+
+private fun FlowContent.doingSection(data: ListData, label: String, tasks: List<Task>) {
+    if (tasks.isEmpty()) return
+    div(classes = "doing-section") {
+        div(classes = "waiting-label") { +"$label · ${tasks.size}" }
+        tasks.forEach { taskRow(data, it, depth = 0) }
     }
 }
 
@@ -426,9 +439,12 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
         // A timed wait's end shows as its own tail ("32m left"), not as a due date.
         val due = data.effectiveDue(task)?.takeUnless { task.isComplete || task.isTimedWait }
         val status = due?.let { dueStatus(it.at, data.now) }
+        // Doing's Repeats: a repeat gone stale is coloured as if due today, one a whole round late as overdue.
+        val stale = if (data.mode == ListMode.DOING && due == null && !task.isComplete) staleTail(task, data.now) else null
+        val ring = status ?: stale?.let { if (it.level == Staleness.MISSED) DueStatus.OVERDUE else DueStatus.TODAY }
         taskMark(task, data.subtaskCounts(task), mode) {
             // Due today: an orange ring; overdue: rust. Each with a pale fill of its own colour.
-            when (status) { DueStatus.OVERDUE -> classes = classes + "overdue"; DueStatus.TODAY -> classes = classes + "today"; else -> {} }
+            when (ring) { DueStatus.OVERDUE -> classes = classes + "overdue"; DueStatus.TODAY -> classes = classes + "today"; else -> {} }
             // A search for completed ones shows them in All, to reopen.
             hx("post", "/tasks/${task.id}/${if (task.isComplete) "uncomplete" else "complete"}?mode=$mode")
             attributes["aria-label"] = if (task.isComplete) "Mark not done" else "Complete"
@@ -443,6 +459,7 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
                 if (task.alongsideNext && data.byId[task.parentId]?.sequential == true) span(classes = "alongside") { attributes["title"] = Labels.ALONGSIDE_NEXT; +Labels.ALONGSIDE_MARK }
                 // On the title's line, wrapping along with it.
                 due?.let { dueTail(it, status!!, data.now) }
+                stale?.let { span(classes = "tail due " + ring!!.name.lowercase()) { +" · ${Labels.stale(it.days)}" } }
                 // A start still to come (the All tree shows snoozed and future tasks); a waiting item's own line.
                 (tag ?: laterText(task, data.now))?.let { span(classes = "tail") { +" · $it" } }
                 if (task.type != TaskType.CHECKLIST) data.subtaskCounts(task)?.let { (done, total) -> span(classes = "tail") { +" · $done/$total" } }

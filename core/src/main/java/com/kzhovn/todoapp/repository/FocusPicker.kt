@@ -24,10 +24,10 @@ fun focusSearch(all: List<Task>, query: String): List<Task> {
 }
 
 // The focus picker's lists, as Doing · Active · All chips: each led by a sequential project's next step (as
-// above). All is every open task (no checklist items), grouped by top folder like the widget's All.
+// above). Doing is its main list, then its Repeats (not Coming up). All is every open task (no checklist items), grouped by top folder like the widget's All.
 // `open` should already be in the mode's folder.
-fun focusLists(active: List<Task>, doing: List<Task>, open: List<Task>, finished: Task?, byId: Map<Long, Task>): List<Pair<String, List<Task>>> {
+fun focusLists(active: List<Task>, doing: DoingLists, open: List<Task>, finished: Task?, byId: Map<Long, Task>): List<Pair<String, List<Task>>> {
     val all = sectionsByTopFolder(open.filter { it.type.isDoable && !it.isComplete && !isChecklistItem(it, byId) }, byId).flatMap { it.second }
     val next = listOfNotNull(nextStep(active, finished, byId))
-    return listOf(Labels.DOING to doing, Labels.ACTIVE to active, Labels.ALL to all).map { (label, tasks) -> label to (next + tasks).distinctBy { it.id } }
+    return listOf(Labels.DOING to doing.main + doing.repeats, Labels.ACTIVE to active, Labels.ALL to all).map { (label, tasks) -> label to (next + tasks).distinctBy { it.id } }
 }
