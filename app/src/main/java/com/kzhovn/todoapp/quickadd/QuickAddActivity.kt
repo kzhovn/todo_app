@@ -63,6 +63,7 @@ import com.kzhovn.todoapp.sync.SyncJson
 import com.kzhovn.todoapp.ui.FolderPickerDialog
 import com.kzhovn.todoapp.ui.PickerRow
 import com.kzhovn.todoapp.ui.PropertyChip
+import com.kzhovn.todoapp.ui.ReminderChip
 import com.kzhovn.todoapp.ui.TaskEditActivity
 import com.kzhovn.todoapp.ui.pickDate
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
@@ -98,6 +99,8 @@ class QuickAddActivity : ComponentActivity() {
             var showFolderPicker by remember { mutableStateOf(false) }
             var folders by remember { mutableStateOf<List<Task>>(emptyList()) }
             var todayOnly by remember { mutableStateOf(false) }
+            // The Remind chip's choices, in a Task's reminder fields.
+            var remind by remember { mutableStateOf(Task(title = "")) }
             var dependsOnTitle by remember { mutableStateOf<String?>(null) }
             // The Type chip: what the text asks for (typedType), or what was picked on it since the text last changed that.
             var type by remember { mutableStateOf(typedType(title, System.currentTimeMillis())) }
@@ -122,11 +125,11 @@ class QuickAddActivity : ComponentActivity() {
             // Everything the text asks for (the syntax every device shares), plus what's set on the chips.
             suspend fun buildAdd(): QuickAdd {
                 // Read before suspending: "hold to add another" clears the form straight after.
-                val text = title; val star = starred; val start = startDate; val due = dueDate; val today = todayOnly; val chip = folder; val kind = type
+                val text = title; val star = starred; val start = startDate; val due = dueDate; val today = todayOnly; val chip = folder; val kind = type; val reminder = remind
                 val now = System.currentTimeMillis()
                 val rollover = AppSettings.rolloverHour(this@QuickAddActivity)
                 if (fixedParentId == null) chipItems(text, chip)?.let { return it }
-                val add = repository.planQuickAdd(text, rollover, now).withChips(star, start, due, today, chip, now, rollover, kind)
+                val add = repository.planQuickAdd(text, rollover, now).withChips(star, start, due, today, chip, now, rollover, kind, reminder)
                 // Adding a subtask fixes the parent to the task it was launched from.
                 return if (fixedParentId == null) add else add.copy(task = add.task?.copy(parentId = fixedParentId))
             }
@@ -155,7 +158,7 @@ class QuickAddActivity : ComponentActivity() {
                     }
                 }
                 if (keepOpen) {
-                    title = ""; starred = startStarred; startDate = null; dueDate = null; todayOnly = false; type = TaskType.TASK
+                    title = ""; starred = startStarred; startDate = null; dueDate = null; todayOnly = false; remind = Task(title = ""); type = TaskType.TASK
                     focus.requestFocus()
                 }
             }
@@ -219,6 +222,9 @@ class QuickAddActivity : ComponentActivity() {
                         onClick = { pickDate(this@QuickAddActivity, dueDate, title = Labels.DUE) { dueDate = it } },
                         showLabelWhenSet = false
                     )
+                    // As in the editor: only a plain task takes a reminder.
+                    if (!addsItems && type == TaskType.TASK && folder?.type != TaskType.CHECKLIST)
+                        ReminderChip(remind.copy(startDate = startDate, dueDate = dueDate), this@QuickAddActivity) { remind = it(remind) }
                     PropertyChip(
                         label = Labels.TODAY_ONLY,
                         valueText = Labels.TODAY_ONLY.takeIf { todayOnly },

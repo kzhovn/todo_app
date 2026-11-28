@@ -89,14 +89,17 @@ fun typedType(text: String, now: Long): TaskType {
 }
 
 // Quick add's chips (the phone's, the top bar's, the web's Type) over what the text says: they win, except that
-// a folder named in the text beats the Folder chip.
-fun QuickAdd.withChips(star: Boolean, start: Long?, due: Long?, todayOnly: Boolean, folder: Task?, now: Long, rolloverHour: Int, type: TaskType? = null): QuickAdd {
+// a folder named in the text beats the Folder chip. `remind`: the Remind chip's reminder fields.
+fun QuickAdd.withChips(star: Boolean, start: Long?, due: Long?, todayOnly: Boolean, folder: Task?, now: Long, rolloverHour: Int, type: TaskType? = null, remind: Task? = null): QuickAdd {
     val task = task ?: return this
     return copy(task = task.copy(
         type = type ?: task.type,
         isStarred = task.isStarred || star,
         startDate = start ?: task.startDate,
         dueDate = due ?: task.dueDate,
+        remindAtStart = task.remindAtStart || (remind?.remindAtStart == true && (start ?: task.startDate) != null),
+        reminderOffsetMinutes = remind?.reminderOffsetMinutes ?: task.reminderOffsetMinutes,
+        remindAt = remind?.remindAt ?: task.remindAt,
         parentId = task.parentId ?: folder?.takeIf { it.type == TaskType.FOLDER || it.type == TaskType.PROJECT }?.id,
         expiresAt = if (todayOnly) nextRollover(now, rolloverHour) else task.expiresAt
     ))

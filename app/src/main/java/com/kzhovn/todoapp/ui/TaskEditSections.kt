@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kzhovn.todoapp.AppSettings
 import com.kzhovn.todoapp.data.Labels
+import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.formatDuration
 import com.kzhovn.todoapp.data.nextRollover
@@ -319,6 +320,56 @@ private fun DateChip(vm: TaskEditViewModel, due: Boolean, label: String, icon: I
     }
 }
 
+// Reminders: when it starts (if that's still to come), before it's due (with a due date), and/or at a time of
+// its own. A date with no time rings at the reminder hour in Settings. Also quick add's. `change` applies an edit
+// to the latest task, since the time picker answers later.
+@Composable
+internal fun ReminderChip(task: Task, activity: Activity, change: ((Task) -> Task) -> Unit) {
+    var showRemindMenu by remember { mutableStateOf(false) }
+    val hour = AppSettings.reminderHour(activity)
+    val now = System.currentTimeMillis()
+    val startAt = task.startDate?.let { reminderTimes(task.copy(remindAtStart = true), hour)[ReminderKind.START] }
+    val clear: (Task) -> Task = { it.copy(reminderOffsetMinutes = null, remindAtStart = false, remindAt = null) }
+    Box {
+        PropertyChip(
+            label = Labels.REMIND,
+            valueText = reminderSummary(task, hour),
+            icon = Icons.Filled.Notifications,
+            onClick = { showRemindMenu = true },
+            onClear = { change(clear) },
+            showLabelWhenSet = false
+        )
+        DropdownMenu(expanded = showRemindMenu, onDismissRequest = { showRemindMenu = false }, containerColor = LedgerSearchBackground) {
+            @Composable
+            fun Item(text: String, on: Boolean, enabled: Boolean = true, trailing: String? = null, onClick: () -> Unit) = DropdownMenuItem(
+                text = { Text(text, fontWeight = if (on) FontWeight.SemiBold else null) },
+                leadingIcon = { Text(if (on) "✓" else "", color = LedgerAccent, modifier = Modifier.width(14.dp)) },
+                trailingIcon = trailing?.let { { Text(it, fontSize = 12.sp, color = LedgerMuted) } },
+                enabled = enabled, onClick = onClick
+            )
+            // Offered while the start is still to come (or to turn one off).
+            if (task.remindAtStart || (startAt != null && startAt > now)) {
+                Item("When it starts", task.remindAtStart, trailing = startAt?.let(::reminderTimeText)) { change { it.copy(remindAtStart = !task.remindAtStart) } }
+                HorizontalDivider(color = LedgerBorder)
+            }
+            Text("BEFORE IT'S DUE", fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp))
+            Labels.REMINDERS.filter { it.first != null }.forEach { (offset, label) ->
+                Item(label, task.reminderOffsetMinutes == offset, enabled = task.dueDate != null) {
+                    change { it.copy(reminderOffsetMinutes = offset.takeUnless { it == task.reminderOffsetMinutes }) }; showRemindMenu = false
+                }
+            }
+            if (task.dueDate == null) Text("Set a due date for these", fontSize = 12.sp, color = LedgerMuted, modifier = Modifier.padding(start = 40.dp, bottom = 6.dp))
+            HorizontalDivider(color = LedgerBorder)
+            Item(if (task.remindAt != null) "At ${reminderTimeText(task.remindAt!!)}" else "At a time…", task.remindAt != null) {
+                showRemindMenu = false
+                pickDate(activity, task.remindAt, title = Labels.REMIND) { at -> change { it.copy(remindAt = at) } }
+            }
+            HorizontalDivider(color = LedgerBorder)
+            Item("No reminder", false) { change(clear); showRemindMenu = false }
+        }
+    }
+}
+
 // Everything about when: dates, reminder, repeat, timer, and "today only".
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -330,52 +381,7 @@ internal fun TimingSection(vm: TaskEditViewModel, activity: Activity, onRepeat: 
         // A long press offers quick choices: the snooze menu's for Start, today/tomorrow/next week for Due.
         DateChip(vm, due = false, Labels.START, Icons.Filled.Event, task.startDate, startLinkText(vm.startLinks), snoozeChoices(AppSettings.rolloverHour(activity)), vm::setStart)
         if (task.type != TaskType.FOLDER) DateChip(vm, due = true, Labels.DUE, Icons.Filled.Flag, task.dueDate, vm.dueLink?.let(::dueLinkText), dueChoices, vm::setDue)
-        // Reminders: when it starts (if that's still to come), before it's due (with a due date), and/or at
-        // a time of its own. A date with no time rings at the reminder hour in Settings.
-        if (task.type == TaskType.TASK) {
-            var showRemindMenu by remember { mutableStateOf(false) }
-            val hour = AppSettings.reminderHour(activity)
-            val now = System.currentTimeMillis()
-            val startAt = task.startDate?.let { reminderTimes(task.copy(remindAtStart = true), hour)[ReminderKind.START] }
-            Box {
-                PropertyChip(
-                    label = Labels.REMIND,
-                    valueText = reminderSummary(task, hour),
-                    icon = Icons.Filled.Notifications,
-                    onClick = { showRemindMenu = true },
-                    onClear = { vm.task = vm.task.copy(reminderOffsetMinutes = null, remindAtStart = false, remindAt = null) },
-                    showLabelWhenSet = false
-                )
-                DropdownMenu(expanded = showRemindMenu, onDismissRequest = { showRemindMenu = false }, containerColor = LedgerSearchBackground) {
-                    @Composable
-                    fun Item(text: String, on: Boolean, enabled: Boolean = true, trailing: String? = null, onClick: () -> Unit) = DropdownMenuItem(
-                        text = { Text(text, fontWeight = if (on) FontWeight.SemiBold else null) },
-                        leadingIcon = { Text(if (on) "✓" else "", color = LedgerAccent, modifier = Modifier.width(14.dp)) },
-                        trailingIcon = trailing?.let { { Text(it, fontSize = 12.sp, color = LedgerMuted) } },
-                        enabled = enabled, onClick = onClick
-                    )
-                    // Offered while the start is still to come (or to turn one off).
-                    if (task.remindAtStart || (startAt != null && startAt > now)) {
-                        Item("When it starts", task.remindAtStart, trailing = startAt?.let(::reminderTimeText)) { vm.task = vm.task.copy(remindAtStart = !task.remindAtStart) }
-                        HorizontalDivider(color = LedgerBorder)
-                    }
-                    Text("BEFORE IT'S DUE", fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp))
-                    Labels.REMINDERS.filter { it.first != null }.forEach { (offset, label) ->
-                        Item(label, task.reminderOffsetMinutes == offset, enabled = task.dueDate != null) {
-                            vm.task = vm.task.copy(reminderOffsetMinutes = offset.takeUnless { it == task.reminderOffsetMinutes }); showRemindMenu = false
-                        }
-                    }
-                    if (task.dueDate == null) Text("Set a due date for these", fontSize = 12.sp, color = LedgerMuted, modifier = Modifier.padding(start = 40.dp, bottom = 6.dp))
-                    HorizontalDivider(color = LedgerBorder)
-                    Item(if (task.remindAt != null) "At ${reminderTimeText(task.remindAt!!)}" else "At a time…", task.remindAt != null) {
-                        showRemindMenu = false
-                        pickDate(activity, task.remindAt, title = Labels.REMIND) { vm.task = vm.task.copy(remindAt = it) }
-                    }
-                    HorizontalDivider(color = LedgerBorder)
-                    Item("No reminder", false) { vm.task = vm.task.copy(reminderOffsetMinutes = null, remindAtStart = false, remindAt = null); showRemindMenu = false }
-                }
-            }
-        }
+        if (task.type == TaskType.TASK) ReminderChip(task, activity) { vm.task = it(vm.task) }
         if (task.type != TaskType.FOLDER) {
             PropertyChip(
                 // An imported rule the picker can't show still counts as set.

@@ -69,4 +69,14 @@ class QuickAddPlanTest {
         assertEquals(move.id, plan("book van").withChips(false, null, null, false, move, 0, 4).task!!.parentId)
         assertEquals(work.id, plan("work: book van").withChips(false, null, null, false, move, 0, 4).task!!.parentId)
     }
+
+    @Test
+    fun `the Remind chip sets the reminder, and when it starts only with a start`() {
+        val chip = Task(title = "", remindAt = 5_000L, reminderOffsetMinutes = 60, remindAtStart = true)
+        val withStart = plan("call Sam").withChips(false, 1_000L, null, false, null, 0, 4, remind = chip).task!!
+        assertEquals(5_000L, withStart.remindAt)
+        assertEquals(60, withStart.reminderOffsetMinutes)
+        assertEquals(true, withStart.remindAtStart)
+        assertEquals(false, plan("call Sam").withChips(false, null, null, false, null, 0, 4, remind = chip).task!!.remindAtStart)
+    }
 }
