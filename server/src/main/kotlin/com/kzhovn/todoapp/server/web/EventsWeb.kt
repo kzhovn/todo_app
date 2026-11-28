@@ -25,6 +25,10 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.html.ASIDE
+import kotlinx.html.ButtonType
+import kotlinx.html.dateInput
+import kotlinx.html.form
+import kotlinx.html.timeInput
 import kotlinx.html.FlowContent
 import kotlinx.html.HTML
 import kotlinx.html.a
@@ -153,25 +157,42 @@ fun Route.eventRoutes(service: TaskService) {
         call.respondText(createHTML().div(classes = "suggest") { suggestTasks(q, "task", sections, all.associateBy { it.id }) }, ContentType.Text.Html)
     }
     // A row's "After…" tile: today's and tomorrow's events to link it after (it waits till that's over), and a
-    // search of every task and event, the editor's Start on "After…". Fetched when it's opened.
+    // search of every task and event, the editor's Start on "After…". With ?before=1, Due's "Before…": those still
+    // to start (it's due when one does), and the search opens Due. Fetched when it's opened.
     get("/tasks/{id}/snooze-events") {
         val id = call.taskId() ?: return@get
         val q = call.request.queryParameters["mode"] ?: ListMode.DOING.name
+        val before = call.request.queryParameters["before"] != null
+        val now = service.now()
         call.respondText(createHTML().div(classes = "snooze-events") {
-            snoozeEvents(service.shownEvents(), service.now()).forEach { e ->
+            snoozeEvents(service.shownEvents(), now).filter { !before || it.start > now }.forEach { e ->
                 button(classes = "menu-row") {
-                    hx("post", "/tasks/$id/link-after?event=${enc(e.id)}&mode=$q")
+                    hx("post", "/tasks/$id/link-event?event=${enc(e.id)}&mode=$q" + if (before) "&before=1" else "")
                     calDot(calendarColor(service, e.calendarId))
                     +" ${e.title}"
-                    span(classes = "tail") { +" until ${timeText(e.end)}" }
+                    span(classes = "tail") { +(if (before) " ${timeText(e.start)}" else " until ${timeText(e.end)}") }
                 }
             }
-            a(href = "/tasks/$id?mode=$q&link=start", classes = "menu-row") { openInPanel(); icon(Icon.SEARCH, ""); +Labels.SEARCH_TASKS_AND_EVENTS }
+            a(href = "/tasks/$id?mode=$q&link=${if (before) "due" else "start"}", classes = "menu-row") { openInPanel(); icon(Icon.SEARCH, ""); +Labels.SEARCH_TASKS_AND_EVENTS }
         }, ContentType.Text.Html)
     }
-    post("/tasks/{id}/link-after") {
+    // A row's Pick… tile: the date and time fields (as the editor's), set with the button.
+    get("/tasks/{id}/pick-date") {
+        val id = call.taskId() ?: return@get
+        val q = call.request.queryParameters["mode"] ?: ListMode.DOING.name
+        val due = call.request.queryParameters["due"] != null
+        call.respondText(createHTML().div(classes = "snooze-events") {
+            form(classes = "pick-date") {
+                hx("post", "/tasks/$id/${if (due) "due" else "snooze"}?mode=$q")
+                dateInput(name = "date") { required = true; attributes["aria-label"] = Labels.DATE }
+                timeInput(name = "time") { attributes["aria-label"] = "Time" }
+                button(type = ButtonType.submit, classes = "set") { +Labels.SET }
+            }
+        }, ContentType.Text.Html)
+    }
+    post("/tasks/{id}/link-event") {
         val id = call.taskId() ?: return@post
-        call.request.queryParameters["event"]?.let { service.linkEvent(id, it, before = false) }
+        call.request.queryParameters["event"]?.let { service.linkEvent(id, it, before = call.request.queryParameters["before"] != null) }
         call.respondList(service, call.mode())
     }
     post("/event-item/{id}/keep") { call.taskId()?.let(service::keepEventTasks); call.respondList(service, call.mode()) }

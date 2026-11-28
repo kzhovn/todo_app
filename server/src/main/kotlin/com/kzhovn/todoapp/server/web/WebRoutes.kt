@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
 import com.kzhovn.todoapp.data.SnoozeChoice
+import com.kzhovn.todoapp.data.DueChoice
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.quickadd.typedType
 import com.kzhovn.todoapp.server.TaskService
@@ -168,9 +169,19 @@ fun Route.webRoutes(service: TaskService) {
     }
     post("/tasks/{id}/skip") { call.taskId()?.let(service::skip); call.respondList(service, call.mode()) }
     post("/tasks/{id}/star") { call.taskId()?.let(service::toggleStar); call.respondList(service, call.mode()) }
+    // A row menu's Snooze and Due tiles (?until= / ?on= a choice, or "none" for No due), or Pick…'s form (date, time).
     post("/tasks/{id}/snooze") {
-        val choice = SnoozeChoice.entries.firstOrNull { it.name.equals(call.request.queryParameters["until"], ignoreCase = true) } ?: SnoozeChoice.HOUR
-        call.taskId()?.let { service.snooze(it, choice.at(service.now(), service.rolloverHour())) }
+        val picked = runCatching { call.receiveParameters() }.getOrDefault(Parameters.Empty).let { dateTime(it["date"], it["time"]) }
+        val choice = SnoozeChoice.entries.firstOrNull { it.name.equals(call.request.queryParameters["until"], ignoreCase = true) }
+        val until = picked ?: choice?.at(service.now(), service.rolloverHour())
+        call.taskId()?.let { id -> until?.let { service.snooze(id, it) } }
+        call.respondList(service, call.mode())
+    }
+    post("/tasks/{id}/due") {
+        val picked = runCatching { call.receiveParameters() }.getOrDefault(Parameters.Empty).let { dateTime(it["date"], it["time"]) }
+        val on = call.request.queryParameters["on"]
+        val due = picked ?: DueChoice.entries.firstOrNull { it.name.equals(on, ignoreCase = true) }?.at(service.now())
+        call.taskId()?.let { id -> if (due != null || on == "none") service.setDue(id, due) }
         call.respondList(service, call.mode())
     }
     // A stalled project's "Add next" step.

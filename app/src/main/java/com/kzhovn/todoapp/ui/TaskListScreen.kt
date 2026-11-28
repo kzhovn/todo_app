@@ -115,6 +115,12 @@ import com.kzhovn.todoapp.data.ShownDue
 import androidx.compose.ui.text.font.FontStyle
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.SnoozeChoice
+import com.kzhovn.todoapp.data.DueChoice
+import com.kzhovn.todoapp.data.chipDate
+import com.kzhovn.todoapp.data.tileDate
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.EventBusy
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
 import com.kzhovn.todoapp.ui.theme.LedgerAccentSoft
 import com.kzhovn.todoapp.ui.theme.LedgerBorder
@@ -372,18 +378,31 @@ internal fun TaskRowMenu(task: Task, expanded: Boolean, onDismiss: () -> Unit, o
             onDismiss()
             context.startActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.EXTRA_TEXT, Labels.followUp(task.title)))
         } else Column(Modifier.width(300.dp)) {
-            // "After…" links it to an event (it waits till that's over); a search opens the editor on its prerequisite picker.
+            val repository = (context.applicationContext as com.kzhovn.todoapp.TodoApp).repository
+            fun setDue(due: Long?) { onDismiss(); scope.launch { repository.setDue(task.id, due, System.currentTimeMillis()) } }
+            // Snooze | Due over one grid of tiles; it always opens on Snooze. "After…" / "Before…" link it to an event
+            // (it waits till that's over, or is due when it starts); a search opens the editor on that chip's picker.
+            var due by remember { mutableStateOf(false) }
+            Spacer(Modifier.height(4.dp))
+            Segmented(listOf(Labels.SNOOZE to false, (Labels.DUE + (task.dueDate?.let { " · " + chipDate(it) } ?: "")) to true), due) { due = it }
+            Spacer(Modifier.height(8.dp))
             QuickDates(
-                Labels.SNOOZE, snoozeChoices(AppSettings.rolloverHour(context)), before = false,
-                onPick = { until -> snooze { until } },
-                onEvent = { e ->
-                    onDismiss()
-                    scope.launch { (context.applicationContext as com.kzhovn.todoapp.TodoApp).repository.linkEvent(task.id, e, before = false, now = System.currentTimeMillis()) }
-                },
+                null, if (due) dueChoices else snoozeChoices(AppSettings.rolloverHour(context)), before = due,
+                onPick = { if (due) setDue(it) else snooze { _ -> it } },
+                onEvent = { e -> onDismiss(); scope.launch { repository.linkEvent(task.id, e, before = due, now = System.currentTimeMillis()) } },
                 onSearch = {
                     onDismiss()
-                    context.startActivity(Intent(context, TaskEditActivity::class.java).putExtra(TaskEditActivity.EXTRA_TASK_ID, task.id).putExtra(TaskEditActivity.EXTRA_START_AFTER, true))
-                }
+                    context.startActivity(
+                        Intent(context, TaskEditActivity::class.java).putExtra(TaskEditActivity.EXTRA_TASK_ID, task.id)
+                            .putExtra(if (due) TaskEditActivity.EXTRA_DUE_BEFORE else TaskEditActivity.EXTRA_START_AFTER, true)
+                    )
+                },
+                onPickDate = {
+                    onDismiss()
+                    if (due) pickDate(context.findActivity(), task.dueDate, title = Labels.DUE) { setDue(it) }
+                    else pickDate(context.findActivity(), task.startDate, title = Labels.SNOOZE) { at -> scope.launch { onSnooze(task.id, at) } }
+                },
+                onClear = if (due && task.dueDate != null) ({ setDue(null) }) else null
             )
             HorizontalDivider(color = LedgerBorder)
             MenuRow(Labels.PIN, Icons.Filled.PushPin) { onDismiss(); scope.launch { PinnedTask.pin(context, task.id) } }
@@ -419,22 +438,41 @@ internal fun TaskRowMenu(task: Task, expanded: Boolean, onDismiss: () -> Unit, o
 // A choice of times as equal tiles: the snooze menu's, and the task editor's Start and Due on long press.
 class DateChoice(val label: String, val icon: ImageVector, val at: (now: Long) -> Long)
 
-// Snoozing (or setting a start): see SnoozeChoice (shared with the web).
-fun snoozeChoices(rolloverHour: Int) = SnoozeChoice.entries.map { c ->
-    DateChoice(c.label, when (c) { SnoozeChoice.HOUR -> Icons.Filled.Schedule; SnoozeChoice.SIX_HOURS -> Icons.Filled.WbTwilight; SnoozeChoice.TOMORROW -> Icons.Filled.Bedtime; SnoozeChoice.WEEK -> Icons.Filled.DateRange }) { c.at(it, rolloverHour) }
+// Due dates: see DueChoice (shared with the web).
+val dueChoices = DueChoice.entries.map { c ->
+    DateChoice(c.label, when (c) { DueChoice.TODAY -> Icons.Filled.Today; DueChoice.TOMORROW -> Icons.Filled.Bedtime; DueChoice.NEXT_WEEK -> Icons.Filled.DateRange }) { c.at(it) }
 }
 
-// The long-press dates, the same in a row's menu and the editor's Start and Due: `choices` as tiles, then "After…"
-// (or "Before…") opening today's and tomorrow's events to link to, and a search of every task and event.
+// Snoozing (or setting a start): see SnoozeChoice (shared with the web).
+fun snoozeChoices(rolloverHour: Int) = SnoozeChoice.entries.map { c ->
+    DateChoice(c.label, when (c) { SnoozeChoice.HOUR -> Icons.Filled.Schedule; SnoozeChoice.SIX_HOURS -> Icons.Filled.WbTwilight; SnoozeChoice.TOMORROW -> Icons.Filled.Bedtime; SnoozeChoice.NEXT_WEEK -> Icons.Filled.DateRange }) { c.at(it, rolloverHour) }
+}
+
+// The long-press dates, the same in a row's menu and the editor's Start and Due: `choices` as tiles (each saying
+// where it lands), Pick… (any date), then "After…" (or "Before…") opening today's and tomorrow's events to link to,
+// and a search of every task and event; with `onClear`, "No due". Four to a row.
 @Composable
-fun QuickDates(label: String, choices: List<DateChoice>, before: Boolean, onPick: (Long) -> Unit, onEvent: (CalendarEvent) -> Unit, onSearch: () -> Unit) {
+fun QuickDates(
+    label: String?, choices: List<DateChoice>, before: Boolean, onPick: (Long) -> Unit, onEvent: (CalendarEvent) -> Unit, onSearch: () -> Unit,
+    onPickDate: () -> Unit, onClear: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     var linking by remember { mutableStateOf(false) }
-    Text(label, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
-        choices.forEach { c -> SnoozeTile(c.label, c.icon) { onPick(c.at(System.currentTimeMillis())) } }
-        SnoozeTile(if (before) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER, Icons.Filled.Event) { linking = !linking }
+    label?.let { Text(it, fontSize = 11.sp, color = LedgerMuted, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp)) }
+    val now = remember { System.currentTimeMillis() }
+    class Tile(val label: String, val icon: ImageVector, val sub: String? = null, val onClick: () -> Unit)
+    val tiles = choices.map { c -> Tile(c.label, c.icon, tileDate(c.at(now), now)) { onPick(c.at(System.currentTimeMillis())) } } + listOfNotNull(
+        Tile(Labels.PICK_DATE, Icons.Filled.EditCalendar, onClick = onPickDate),
+        Tile(if (before) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER, Icons.Filled.Event) { linking = !linking },
+        onClear?.let { Tile(Labels.NO_DUE, Icons.Filled.EventBusy, onClick = it) }
+    )
+    tiles.chunked(4).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(IntrinsicSize.Min).padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
+            row.forEach { SnoozeTile(it.label, it.icon, it.sub, it.onClick) }
+            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
+    Spacer(Modifier.height(4.dp))
     if (!linking) return
     // Before one: only those still to start.
     val events = remember { System.currentTimeMillis().let { now -> snoozeEvents(CalendarCache.shownEvents(context), now).filter { !before || it.start > now } } }
@@ -455,13 +493,14 @@ fun QuickDates(label: String, choices: List<DateChoice>, before: Boolean, onPick
 }
 
 @Composable
-private fun RowScope.SnoozeTile(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun RowScope.SnoozeTile(label: String, icon: ImageVector, sub: String? = null, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(LedgerTile).clickable(onClick = onClick).padding(vertical = 6.dp)
+        modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(LedgerTile).clickable(onClick = onClick).padding(vertical = 6.dp)
     ) {
         Icon(icon, contentDescription = null, tint = LedgerAccent, modifier = Modifier.size(17.dp))
-        Text(label, fontSize = 11.sp, color = LedgerAccent, modifier = Modifier.padding(top = 2.dp))
+        Text(label, fontSize = 11.sp, color = LedgerAccent, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        sub?.let { Text(it, fontSize = 10.sp, color = LedgerMuted, maxLines = 1) }
     }
 }
 

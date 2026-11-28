@@ -117,6 +117,24 @@ class ScreenshotRender {
     }
 
     @Test
+    fun snoozeMenu() {
+        if (dir == null) return
+        compose.setContent {
+            LedgerTheme {
+                Column(Modifier.width(300.dp).padding(vertical = 8.dp)) {
+                    Segmented(listOf("Snooze" to false, "Due · Dec 4" to true), true) {}
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+                    QuickDates(null, dueChoices, before = true, onPick = {}, onEvent = {}, onSearch = {}, onPickDate = {}, onClear = {})
+                    Segmented(listOf("Snooze" to false, "Due" to true), false) {}
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+                    QuickDates(null, snoozeChoices(4), before = false, onPick = {}, onEvent = {}, onSearch = {}, onPickDate = {})
+                }
+            }
+        }
+        draw(compose.activity.window.decorView, "snooze-menu")
+    }
+
+    @Test
     fun calendar() = drawCalendar(week = false)
 
     @Test

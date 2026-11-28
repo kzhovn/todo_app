@@ -78,8 +78,7 @@ fun Route.editorRoutes(service: TaskService) {
         val state = call.taskId()?.let(service::editState) ?: return@get call.respond(HttpStatusCode.NotFound)
         val recurrence = recurrenceSelectionFromTask(state.task.recurrenceType, state.task.recurrenceRule)
         val focusAdd = call.request.queryParameters["add"] != null
-        val startLink = call.request.queryParameters["link"] == "start"
-        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd, checkedHidden = call.checkedHiddenIds(), openStartLink = startLink)) }
+        call.respondHtml { editorPage(service, EditorView(call.mode(), call.listData(service, call.mode(), selected = state.task.id), state, recurrence, state.encode(), focusAdd = focusAdd, checkedHidden = call.checkedHiddenIds(), openLink = call.request.queryParameters["link"])) }
     }
 
     // A blank editor, like the phone's "+ Project" / "+ Folder". Made from a folder's view, it goes in

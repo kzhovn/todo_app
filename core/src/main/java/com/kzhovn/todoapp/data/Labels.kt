@@ -284,6 +284,10 @@ object Labels {
 
     // A row's ⋯ menu: "Snooze" over its tiles
     const val SNOOZE = "Snooze"
+    // The quick dates' last tiles: any date (the date picker), and clearing a due date.
+    const val PICK_DATE = "Pick…"
+    const val NO_DUE = "No due"
+    const val SET = "Set"
     const val SNOOZE_HOUR = "1 hour"
     const val SNOOZE_SIX_HOURS = "6 hours"
     const val SNOOZE_TOMORROW = "Tomorrow"
@@ -291,7 +295,7 @@ object Labels {
     const val PRIORITY = "Priority"
     // The priority picker, high to low: (high, maybe) flags and the label.
     val PRIORITIES = listOf(Triple(true, false, "High !"), Triple(false, false, "Normal"), Triple(false, true, "Maybe ?"))
-    const val SNOOZE_WEEK = "1 week"
+    const val NEXT_WEEK = "Next week"
 
     // Completing a task that still has open subtasks
     const val COMPLETE_SUBTASKS_TOO = "Complete subtasks too"

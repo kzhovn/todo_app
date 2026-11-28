@@ -65,7 +65,7 @@ class WebCalendarTest {
         // A row's "After…" links it to the event, rather than copying its end time.
         val dryCleaning = service.create(Task(title = "Dry cleaning"))
         assertTrue(client.get("/tasks/${dryCleaning.id}/snooze-events?mode=DOING").bodyAsText().contains("Maya"))
-        client.post("/tasks/${dryCleaning.id}/link-after?event=${enc(party.id)}&mode=DOING")
+        client.post("/tasks/${dryCleaning.id}/link-event?event=${enc(party.id)}&mode=DOING")
         assertEquals(Labels.afterLink(party.title), service.dependsOn(dryCleaning.id).mapNotNull(service::get).let(::startLinkText))
         assertNull(service.get(dryCleaning.id)!!.startDate)
     }

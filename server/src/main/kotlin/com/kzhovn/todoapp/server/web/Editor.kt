@@ -120,7 +120,7 @@ internal data class EditorView(
     val pin: Boolean = false, // a new task's pin, applied when it's saved
     val focusAdd: Boolean = false, // ?add=1: straight to adding a subtask (a project quick add just made)
     val checkedHidden: Set<Long> = emptySet(), // a checklist's sections showing only unchecked items, in this browser
-    val openStartLink: Boolean = false // ?link=start: a row menu's "Search tasks and events…", Start open on "After…"
+    val openLink: String? = null // ?link=start or due: a row menu's "Search tasks and events…", that chip open on "After…" / "Before…"
 )
 
 // A preset's form values, which app.js copies into the builder's fields.
@@ -281,8 +281,8 @@ private fun FlowContent.editorPanel(service: TaskService, v: EditorView) {
         // Everything about when, as pills that open a small popover (app.js keeps their text current).
         div(classes = "field-label section not-waiting") { +Labels.TIMING }
         div(classes = "pills when not-waiting") {
-            div { linkDatePill(service, t, due = false, openOnLink = v.openStartLink) }
-            div { linkDatePill(service, t, due = true) }
+            div { linkDatePill(service, t, due = false, openOnLink = v.openLink == "start") }
+            div { linkDatePill(service, t, due = true, openOnLink = v.openLink == "due") }
             // Set here, rung by the phone: when it starts, before it's due, and/or at a time of its own. A
             // date with no time rings at the reminder hour in Settings.
             popPill(Labels.REMIND, Icon.BELL, reminderSummary(t, service.reminderHour()), "remind", "task-only reminder") {

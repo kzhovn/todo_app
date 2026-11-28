@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.repository
 
+import com.kzhovn.todoapp.data.dueLinkOf
 import com.kzhovn.todoapp.data.CurrentTask
 import com.kzhovn.todoapp.data.stillWaiting
 import com.kzhovn.todoapp.data.isDoable
@@ -184,6 +185,13 @@ class TaskRepository(
 
     suspend fun snooze(taskId: Long, until: Long, now: Long) {
         write(taskDao.getById(taskId)?.copy(startDate = until) ?: return, now)
+    }
+
+    // A row menu's Due tiles, or No due. A date set by hand unlinks the task Due showed, as the editor does (dueLinkOf).
+    suspend fun setDue(taskId: Long, due: Long?, now: Long) {
+        val task = taskDao.getById(taskId) ?: return
+        if (due != null) dueLinkOf(task, taskDao.getAllOnce(), getAllDependencyEdges())?.forTask?.let { removeDependency(it.id, taskId) }
+        write(task.copy(dueDate = due), now)
     }
 
     // "Still waiting": hidden until the waiting item's next check-in.

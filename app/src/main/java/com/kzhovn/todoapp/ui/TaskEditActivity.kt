@@ -125,6 +125,7 @@ class TaskEditActivity : ComponentActivity() {
                 draftDependsOn = intent.getLongExtra(EXTRA_DRAFT_DEPENDS_ON, 0L).takeIf { it != 0L }
             )
             if (intent.getBooleanExtra(EXTRA_START_AFTER, false)) vm.dateSheet = DateSheetOpen(due = false, onLink = true)
+            if (intent.getBooleanExtra(EXTRA_DUE_BEFORE, false)) vm.dateSheet = DateSheetOpen(due = true, onLink = true)
         }
         // Screens opened from here (contexts, a new subtask) are plain startActivity, so coming back
         // re-pulls what they may have changed.
@@ -410,6 +411,7 @@ class TaskEditActivity : ComponentActivity() {
         const val EXTRA_DRAFT_DEPENDS_ON = "draft_depends_on"
         // Opens on Start's "After…" (a row menu's "Search tasks and events…").
         const val EXTRA_START_AFTER = "start_after"
+        const val EXTRA_DUE_BEFORE = "due_before"
     }
 }
 

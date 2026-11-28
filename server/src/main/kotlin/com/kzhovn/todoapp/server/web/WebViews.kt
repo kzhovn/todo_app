@@ -43,6 +43,8 @@ import com.kzhovn.todoapp.repository.staleTail
 import com.kzhovn.todoapp.data.checkInEvery
 import com.kzhovn.todoapp.data.SnoozeChoice
 import com.kzhovn.todoapp.data.DueChoice
+import com.kzhovn.todoapp.data.tileDate
+import com.kzhovn.todoapp.data.chipDate
 import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.DueStatus
 import com.kzhovn.todoapp.data.dueStatus
@@ -487,27 +489,9 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
             waitingMenu(task)
         } else details(classes = "more") {
             summary { attributes["aria-label"] = "Snooze"; +"⋯" }
-            // "Snooze" over equal tiles, like the app's row menu.
+            // Snooze | Due over equal tiles, like the app's row menu; it opens on Snooze.
             div(classes = "menu") {
-                div(classes = "menu-label") { +Labels.SNOOZE }
-                div(classes = "tiles") {
-                    SnoozeChoice.entries.forEach { c ->
-                        button(classes = "tile") {
-                            hx("post", "/tasks/${task.id}/snooze?until=${c.name.lowercase()}&mode=$mode")
-                            icon(snoozeIcon(c), "")
-                            span { +c.label }
-                        }
-                    }
-                    // "After…": today's and tomorrow's events to link, fetched when it's tapped (the menus are big enough).
-                    button(classes = "tile") {
-                        attributes["hx-get"] = "/tasks/${task.id}/snooze-events?mode=$mode"
-                        attributes["hx-target"] = "next .snooze-events"
-                        attributes["hx-swap"] = "outerHTML"
-                        icon(Icon.CALENDAR, "")
-                        span { +Labels.SNOOZE_AFTER }
-                    }
-                }
-                div(classes = "snooze-events") {}
+                dateMenu(task, mode, data.now, data.service.rolloverHour())
                 // Pinned on every device: the phone's notification and the desktop's top bar.
                 button(classes = "menu-row") {
                     hx("post", "/tasks/${task.id}/pin?mode=$mode")
@@ -572,8 +556,43 @@ internal fun FlowContent.linkified(text: String) = linkSegments(text).forEach { 
     if (isLink) a(href = part) { target = "_blank"; rel = "noopener"; +part } else +part
 }
 
+// A row menu's dates: a Snooze | Due switch (radios, app.css shows the side picked) over that side's tiles, each saying
+// where it lands, then Pick… (the date and time fields) and After… / Before… (today's and tomorrow's events), fetched
+// into the slot under them when tapped; with a due date, No due.
+private fun FlowContent.dateMenu(task: Task, mode: String, now: Long, rolloverHour: Int) {
+    div(classes = "side-switch") {
+        label { radioInput(name = "side-${task.id}") { checked = true }; +Labels.SNOOZE }
+        label { radioInput(name = "side-${task.id}", classes = "due-side"); +(Labels.DUE + (task.dueDate?.let { " · " + chipDate(it) } ?: "")) }
+    }
+    fun FlowContent.side(due: Boolean) = div(classes = if (due) "side due" else "side snooze") {
+        val path = "/tasks/${task.id}/${if (due) "due" else "snooze"}"
+        div(classes = "tiles") {
+            val tiles = if (due) DueChoice.entries.map { Triple("on=" + it.name.lowercase(), it.label, dueIcon(it)) to it.at(now) }
+                else SnoozeChoice.entries.map { Triple("until=" + it.name.lowercase(), it.label, snoozeIcon(it)) to it.at(now, rolloverHour) }
+            tiles.forEach { (tile, at) ->
+                val (query, text, icon) = tile
+                button(classes = "tile") { hx("post", "$path?$query&mode=$mode"); icon(icon, ""); span { +text }; span(classes = "sub") { +tileDate(at, now) } }
+            }
+            button(classes = "tile") {
+                attributes["hx-get"] = "/tasks/${task.id}/pick-date?mode=$mode" + if (due) "&due=1" else ""
+                attributes["hx-target"] = "next .snooze-events"; attributes["hx-swap"] = "outerHTML"
+                icon(Icon.EDIT_CALENDAR, ""); span { +Labels.PICK_DATE }
+            }
+            button(classes = "tile") {
+                attributes["hx-get"] = "/tasks/${task.id}/snooze-events?mode=$mode" + if (due) "&before=1" else ""
+                attributes["hx-target"] = "next .snooze-events"; attributes["hx-swap"] = "outerHTML"
+                icon(Icon.CALENDAR, ""); span { +(if (due) Labels.DUE_BEFORE_LINK else Labels.SNOOZE_AFTER) }
+            }
+            if (due && task.dueDate != null) button(classes = "tile") { hx("post", "$path?on=none&mode=$mode"); icon(Icon.EVENT_BUSY, ""); span { +Labels.NO_DUE } }
+        }
+        div(classes = "snooze-events") {}
+    }
+    side(due = false)
+    side(due = true)
+}
+
 // The tiles' icons, the phone's (snoozeChoices, dueChoices).
-internal fun snoozeIcon(c: SnoozeChoice) = when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.SIX_HOURS -> Icon.TWILIGHT; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.WEEK -> Icon.DATE_RANGE }
+internal fun snoozeIcon(c: SnoozeChoice) = when (c) { SnoozeChoice.HOUR -> Icon.SCHEDULE; SnoozeChoice.SIX_HOURS -> Icon.TWILIGHT; SnoozeChoice.TOMORROW -> Icon.BEDTIME; SnoozeChoice.NEXT_WEEK -> Icon.DATE_RANGE }
 internal fun dueIcon(c: DueChoice) = when (c) { DueChoice.TODAY -> Icon.TODAY; DueChoice.TOMORROW -> Icon.BEDTIME; DueChoice.NEXT_WEEK -> Icon.DATE_RANGE }
 
 // Opens a link's page in the detail panel, keeping the list as it is (the URL still changes, so reload

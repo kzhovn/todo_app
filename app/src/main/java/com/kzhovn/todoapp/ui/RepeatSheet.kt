@@ -209,7 +209,7 @@ private fun PresetRow(label: String, detail: String?, selected: Boolean, onClick
 }
 
 @Composable
-private fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.dp, LedgerBorder, RoundedCornerShape(6.dp))) {
         options.forEach { (label, value) ->
             val on = value == selected

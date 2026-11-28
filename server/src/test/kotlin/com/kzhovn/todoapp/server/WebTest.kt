@@ -178,6 +178,23 @@ class WebTest {
     }
 
     @Test
+    fun `a row menu sets the due date from a tile or Pick, clears it, and picks a snooze`() = web {
+        val task = service.create(Task(title = "Book train"))
+        val menu = client.get("/active").bodyAsText()
+        assertTrue(menu.contains("side-switch") && menu.contains(Labels.PICK_DATE) && !menu.contains(Labels.NO_DUE))
+        client.post("/tasks/${task.id}/due?on=next_week&mode=ACTIVE")
+        assertEquals(com.kzhovn.todoapp.data.DueChoice.NEXT_WEEK.at(service.now()), service.get(task.id)!!.dueDate)
+        assertTrue(client.get("/active").bodyAsText().contains(Labels.NO_DUE))
+        client.submitForm("/tasks/${task.id}/due?mode=ACTIVE", parameters { append("date", "2026-12-10"); append("time", "") })
+        assertEquals(com.kzhovn.todoapp.data.dayStart(java.time.LocalDate.of(2026, 12, 10)), service.get(task.id)!!.dueDate)
+        client.post("/tasks/${task.id}/due?on=none&mode=ACTIVE")
+        assertNull(service.get(task.id)!!.dueDate)
+        client.submitForm("/tasks/${task.id}/snooze?mode=ACTIVE", parameters { append("date", "2026-12-10"); append("time", "18:00") })
+        assertEquals(com.kzhovn.todoapp.data.atTime(service.get(task.id)!!.startDate!!, 18, 0), service.get(task.id)!!.startDate)
+        assertTrue(client.get("/tasks/${task.id}/pick-date?due=1&mode=ACTIVE").bodyAsText().contains("/tasks/${task.id}/due"))
+    }
+
+    @Test
     fun `outliner moves tasks like the phone's outliner`() = web {
         val folder = service.create(Task(type = TaskType.FOLDER, title = "Work"))
         val a = service.create(Task(title = "A", parentId = folder.id))

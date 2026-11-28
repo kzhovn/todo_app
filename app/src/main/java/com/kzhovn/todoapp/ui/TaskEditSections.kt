@@ -289,11 +289,6 @@ internal fun TogglePill(label: String, icon: ImageVector, on: Boolean, onToggle:
     }
 }
 
-// See DueChoice (shared with the web).
-private val dueChoices = DueChoice.entries.map { c ->
-    DateChoice(c.label, when (c) { DueChoice.TODAY -> Icons.Filled.Today; DueChoice.TOMORROW -> Icons.Filled.Bedtime; DueChoice.NEXT_WEEK -> Icons.Filled.DateRange }) { c.at(it) }
-}
-
 // Start or Due: a date, or what it's linked to (`linkText`). A tap opens DateSheet (on its link tab when linked),
 // ✕ clears, a long press is the row menu's QuickDates.
 @Composable
@@ -313,7 +308,8 @@ private fun DateChip(vm: TaskEditViewModel, due: Boolean, label: String, icon: I
                     label, choices, before = due,
                     onPick = { quick = false; set(it) },
                     onEvent = { quick = false; vm.linkFromDate(due, event = it) },
-                    onSearch = { quick = false; vm.dateSheet = DateSheetOpen(due, onLink = true) }
+                    onSearch = { quick = false; vm.dateSheet = DateSheetOpen(due, onLink = true) },
+                    onPickDate = { quick = false; vm.dateSheet = DateSheetOpen(due, onLink = false) }
                 )
             }
         }

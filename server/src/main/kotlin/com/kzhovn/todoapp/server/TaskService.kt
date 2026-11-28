@@ -399,6 +399,13 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
     // Hidden from Active until then, like the app's snooze.
     fun snooze(id: Long, until: Long) = update(id) { it.copy(startDate = until) }
 
+    // A row menu's Due tiles, or No due. A date set by hand unlinks the task Due showed, as the editor does (dueLinkOf).
+    fun setDue(id: Long, due: Long?) = store.transaction {
+        val task = get(id) ?: return@transaction
+        if (due != null) dueLinkOf(task, tasks(), dependencyEdges())?.forTask?.let { removeDependency(it.id, id) }
+        update(id) { it.copy(dueDate = due) }
+    }
+
     // A repeating task's "skip this time": on to its next time, not done (RecurrenceEngine.skip).
     fun skip(id: Long) { get(id)?.let { RecurrenceEngine.skip(it, clock()) }?.let { skipped -> update(id) { skipped } } }
 
