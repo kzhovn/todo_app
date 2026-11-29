@@ -181,6 +181,7 @@ class FocusActivity : ComponentActivity() {
                         repository.focus(it, System.currentTimeMillis())
                         PinnedTask.refresh(this@FocusActivity)
                     }
+                    if (intent.getBooleanExtra(EXTRA_FROM_WIDGET_PICK, false)) com.kzhovn.todoapp.widget.endFocusPick(this@FocusActivity)
                     reload()
                     if (session == null) candidates = pickable()
                     // Follows changes from anywhere: the next task picked on the desktop, or the session left there.
@@ -384,6 +385,7 @@ class FocusActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TASK_ID = "task_id"
+        const val EXTRA_FROM_WIDGET_PICK = "from_widget_pick"
     }
 
     // Unpinned with Android's own gesture and back again: pin again.

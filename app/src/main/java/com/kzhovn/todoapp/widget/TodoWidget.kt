@@ -11,6 +11,7 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.currentState
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.kzhovn.todoapp.sync.SyncWorker
 import com.kzhovn.todoapp.sync.SyncSettings
 import com.kzhovn.todoapp.R
@@ -68,6 +69,8 @@ import com.kzhovn.todoapp.MainActivity
 import com.kzhovn.todoapp.TodoApp
 import com.kzhovn.todoapp.quickadd.QuickAddActivity
 import com.kzhovn.todoapp.data.Task
+import com.kzhovn.todoapp.focus.FocusActivity
+import com.kzhovn.todoapp.data.pinnedTask
 import com.kzhovn.todoapp.repository.DoingLists
 import com.kzhovn.todoapp.repository.splitDoing
 import com.kzhovn.todoapp.data.DueDates
@@ -87,6 +90,8 @@ val WIDGET_MODE_KEY = stringPreferencesKey("mode")
 val WIDGET_FOLDER_KEY = longPreferencesKey("folder")
 // Rows whose subtasks/items are expanded in place, per widget.
 val WIDGET_EXPANDED_KEY = stringSetPreferencesKey("expanded")
+// The header's ◎ with nothing pinned: the next row tapped opens focus on it (FocusActivity ends it, endFocusPick).
+val WIDGET_FOCUS_PICK_KEY = booleanPreferencesKey("focusPick")
 
 fun Preferences.widgetMode(): WidgetMode =
     this[WIDGET_MODE_KEY]?.let { runCatching { WidgetMode.valueOf(it) }.getOrNull() } ?: WidgetMode.DOING
@@ -102,8 +107,8 @@ class TodoWidget : GlanceAppWidget() {
         val folderId = prefs[WIDGET_FOLDER_KEY]
 
         val repository = (context.applicationContext as TodoApp).repository
-        // The rows, the header, and Doing's line for what it holds below the main list.
-        suspend fun load(): Triple<List<WidgetTaskRow>, String, String?> {
+        // The rows, the header, Doing's line for what it holds below the main list, and the pinned task (◎ focuses it).
+        suspend fun load(): WidgetData {
             val now = System.currentTimeMillis()
             val allTasks = repository.listedTasks(now)
             val allById = allTasks.associateBy { it.id }
@@ -122,11 +127,12 @@ class TodoWidget : GlanceAppWidget() {
             val tasks = listed.shown()
             val held = doing?.let { Labels.doingHeld(it.repeats.shown().size, it.comingUp.shown().size) }
             val folderName = shownFolder?.let { allById[it]?.title }
-            return Triple(
+            return WidgetData(
                 TodoWidgetPresenter.rows(tasks, allTasks, edges, now, urgentOnTop = mode != WidgetMode.ALL),
                 // How many it holds, beside its name: "ACTIVE 17 · Work".
                 "${mode.label.uppercase()} ${tasks.size}" + folderName?.let { " · $it" }.orEmpty(),
-                held
+                held,
+                pinnedTask(allTasks)?.id
             )
         }
         val initial = load()
@@ -149,7 +155,8 @@ class TodoWidget : GlanceAppWidget() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         provideContent {
-            val (rows, header, held) = updates.collectAsState(initial).value
+            val (rows, header, held, pinnedId) = updates.collectAsState(initial).value
+            val picking = currentState(WIDGET_FOCUS_PICK_KEY) == true
             Column(modifier = GlanceModifier.fillMaxSize().background(fixed(LedgerBackground)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -165,11 +172,20 @@ class TodoWidget : GlanceAppWidget() {
                         Text("☰", style = TextStyle(color = fixed(LedgerAccent), fontSize = 20.sp, fontWeight = FontWeight.Bold))
                     }
                     Text(
-                        text = header,
-                        style = TextStyle(color = fixed(LedgerMuted), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                        text = if (picking) Labels.TAP_TO_FOCUS else header,
+                        style = TextStyle(color = fixed(if (picking) LedgerAccent else LedgerMuted), fontSize = 11.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(configIntent))
                     )
+                    // Focus: on the pinned task (its timer's), else the next row tapped (tapped again: never mind).
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = GlanceModifier.size(32.dp).cornerRadius(16.dp).background(fixed(if (picking) LedgerAccentSoft else LedgerBackground)).clickable(
+                            if (pinnedId != null) focusAction(pinnedId, fromPick = false) else actionRunCallback<ToggleFocusPickAction>()
+                        )
+                    ) {
+                        Text("◎", style = TextStyle(color = fixed(LedgerAccent), fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                    }
                     // Syncs now; the list redraws on its own once the pull lands (see `updates` above).
                     Box(
                         contentAlignment = Alignment.Center,
@@ -210,7 +226,7 @@ class TodoWidget : GlanceAppWidget() {
                     LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                         items(entries, itemId = { it.first }) { (_, entry) ->
                             when (entry) {
-                                is WidgetTaskRow -> WidgetRow(entry, entry.id.toString() in expanded)
+                                is WidgetTaskRow -> WidgetRow(entry, entry.id.toString() in expanded, picking)
                                 is Pair<*, *> -> WidgetChildRow(entry.first as WidgetTaskRow, entry.second as WidgetChild)
                             }
                         }
@@ -229,7 +245,7 @@ class TodoWidget : GlanceAppWidget() {
 // The check/star glyphs are large (they're what you tap) but their boxes hug them, so the
 // buttons stay easy to hit without adding whitespace around the title.
 @androidx.compose.runtime.Composable
-private fun WidgetRow(row: WidgetTaskRow, expanded: Boolean) {
+private fun WidgetRow(row: WidgetTaskRow, expanded: Boolean, picking: Boolean) {
     val toggleExpanded = actionRunCallback<ToggleExpandedAction>(actionParametersOf(taskIdKey to row.id))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
         // The folder colour bar, like the app's rows; row height is fixed by the 30dp tap boxes.
@@ -282,7 +298,8 @@ private fun WidgetRow(row: WidgetTaskRow, expanded: Boolean) {
                 // the row) down 1dp to line up with it.
                 .padding(start = 2.dp, end = 2.dp, top = 2.dp)
                 .clickable(
-                    actionStartActivity<TaskEditActivity>(
+                    if (picking) focusAction(row.id, fromPick = true)
+                    else actionStartActivity<TaskEditActivity>(
                         parameters = actionParametersOf(ActionParameters.Key<Long>(TaskEditActivity.EXTRA_TASK_ID) to row.id)
                     )
                 )
@@ -352,6 +369,26 @@ private fun WidgetChildRow(parent: WidgetTaskRow, child: WidgetChild) {
             maxLines = 1, modifier = GlanceModifier.defaultWeight().padding(start = 2.dp, end = 6.dp)
         )
     }
+}
+
+// load()'s result.
+data class WidgetData(val rows: List<WidgetTaskRow>, val header: String, val held: String?, val pinnedId: Long?)
+
+private fun focusAction(taskId: Long, fromPick: Boolean): Action = actionStartActivity<FocusActivity>(
+    actionParametersOf(ActionParameters.Key<Long>(FocusActivity.EXTRA_TASK_ID) to taskId, ActionParameters.Key<Boolean>(FocusActivity.EXTRA_FROM_WIDGET_PICK) to fromPick)
+)
+
+class ToggleFocusPickAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        updateAppWidgetState(context, glanceId) { it[WIDGET_FOCUS_PICK_KEY] = it[WIDGET_FOCUS_PICK_KEY] != true }
+        TodoWidget().update(context, glanceId)
+    }
+}
+
+// A row picked for focus: every widget back to opening the editor.
+suspend fun endFocusPick(context: Context) = GlanceAppWidgetManager(context).getGlanceIds(TodoWidget::class.java).forEach { id ->
+    updateAppWidgetState(context, id) { it.remove(WIDGET_FOCUS_PICK_KEY) }
+    TodoWidget().update(context, id)
 }
 
 class ToggleExpandedAction : ActionCallback {

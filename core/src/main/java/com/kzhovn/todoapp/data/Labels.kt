@@ -113,6 +113,8 @@ object Labels {
     const val OFF_FOR_DATES = "Off for dates"
     const val ADD_DATES = "+ Off for dates…"
     const val ADD_RANGE = "Add"
+    // The widget's header while its ◎ waits for a row to focus on.
+    const val TAP_TO_FOCUS = "Tap a task to focus"
     const val STARTS = "Starts"
     const val ENDS = "Ends"
     const val START_OF_DAY = "start of day"
