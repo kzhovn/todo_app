@@ -790,6 +790,15 @@
       eventDidMount: (info) => { if (info.event.extendedProps.cal) info.el.style.setProperty("--cal", info.event.extendedProps.cal); },
       dayCellClassNames: (arg) => (dayOf(arg.date) === agenda().day ? ["picked"] : []),
       dateClick: (info) => load(agenda().month, agenda().week, agenda().day === info.dateStr ? null : info.dateStr),
+      // A task's Start, Due or reminder dragged to another day moves that date (keeping its time), then the agenda
+      // and grid redraw; refused, it goes back. Only to a day, not an hour of Week.
+      eventAllow: (drop) => drop.allDay,
+      eventDrop: (info) => {
+        const p = info.event.extendedProps;
+        fetch(`/calendar/move?task=${p.taskId}&kind=${p.kind}&day=${dayOf(info.event.start)}`, { method: "POST" })
+          .then((r) => { if (!r.ok) throw new Error(r.status); htmx.trigger(document.body, "refresh"); })
+          .catch(() => info.revert());
+      },
       // A task opens its editor; a Google event, its sheet.
       eventClick: (info) => {
         const a = agenda();

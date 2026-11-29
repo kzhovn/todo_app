@@ -8,6 +8,8 @@ import com.kzhovn.todoapp.data.rows
 import com.kzhovn.todoapp.data.allDayEvents
 import com.kzhovn.todoapp.data.timeText
 import com.kzhovn.todoapp.data.DateKind
+import com.kzhovn.todoapp.data.Task
+import com.kzhovn.todoapp.data.zoned
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.calendarEntries
 import com.kzhovn.todoapp.data.localDay
@@ -139,7 +141,32 @@ private fun FlowContent.quietRow(data: ListData, entry: CalendarEntry) = div(cla
     }
 }
 
+// The date a grid entry of this kind is, which dragging it moves; null: it can't be dragged (a repeat's later time,
+// a done one, a waiting item's check-in, a date taken from a parent).
+private fun movableDate(task: Task, kind: DateKind): Long? = if (task.isComplete) null else when (kind) {
+    DateKind.DUE -> task.dueDate
+    DateKind.START -> task.startDate
+    DateKind.REMINDER -> task.remindAt
+    else -> null
+}
+
 fun Route.calendarRoutes(service: TaskService) {
+    // A grid entry dropped on another day (?kind=&day=): that date moves by whole days, keeping its time.
+    post("/calendar/move") {
+        val q = call.request.queryParameters
+        val task = q["task"]?.toLongOrNull()?.let(service::get)
+        val kind = DateKind.entries.firstOrNull { it.name == q["kind"] }
+        val day = q["day"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val old = if (task != null && kind != null) movableDate(task, kind) else null
+        if (task == null || kind == null || day == null || old == null) return@post call.respond(HttpStatusCode.BadRequest)
+        val moved = zoned(old).let { it.plusDays(java.time.temporal.ChronoUnit.DAYS.between(it.toLocalDate(), day)) }.toInstant().toEpochMilli()
+        when (kind) {
+            DateKind.DUE -> service.setDue(task.id, moved)
+            DateKind.START -> service.snooze(task.id, moved)
+            else -> service.update(task.id) { it.copy(remindAt = moved) }
+        }
+        call.respond(HttpStatusCode.NoContent)
+    }
     // The grid's dates, as FullCalendar's events: it asks with ?start=&end= (end not included), dates or times.
     get("/calendar/events") {
         fun day(name: String) = call.request.queryParameters[name]?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -173,6 +200,9 @@ fun Route.calendarRoutes(service: TaskService) {
                     put("start", e.day.toString())
                     put("allDay", true)
                     put("taskId", e.task.id.toString())
+                    put("kind", e.kind.name)
+                    // Dragged to another day: the date that put it here (its own, not one taken from a parent).
+                    put("startEditable", movableDate(e.task, e.kind) != null)
                     putJsonArray("classNames") {
                         add("k-" + if (e.overdue) "overdue" else e.kind.name.lowercase())
                         if (e.task.isMaybe) add("maybe")

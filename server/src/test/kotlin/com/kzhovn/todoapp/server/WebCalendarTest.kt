@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.server
 
+import io.ktor.http.HttpStatusCode
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.CalendarEvent
 import com.kzhovn.todoapp.data.CalendarInfo
@@ -37,6 +38,20 @@ class WebCalendarTest {
         block()
     }
     private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
+
+    @Test
+    fun `a task's date dragged to another day moves by whole days, keeping its time, and only its own dates move`() = web {
+        val today = java.time.LocalDate.now()
+        val due = today.atTime(17, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val task = service.create(Task(title = "Book train", dueDate = due))
+        val feed = client.get("/calendar/events?start=$today&end=${today.plusDays(7)}").bodyAsText()
+        assertTrue(feed.contains("\"kind\":\"DUE\"") && feed.contains("\"startEditable\":true"))
+        val moved = client.post("/calendar/move?task=${task.id}&kind=DUE&day=${today.plusDays(3)}")
+        assertEquals(HttpStatusCode.NoContent, moved.status)
+        assertEquals(today.plusDays(3).atTime(17, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), service.get(task.id)!!.dueDate)
+        // No start of its own: nothing to move.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/calendar/move?task=${task.id}&kind=START&day=$today").status)
+    }
 
     @Test
     fun `doing shows what's on, the sheet adds before and after, related links an event, and a row's After links it`() = web {
