@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.server
 
+import io.ktor.http.encodeURLParameter
 import com.kzhovn.todoapp.sync.SyncRequest
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.HeldRange
@@ -183,10 +184,10 @@ class WebTest {
     fun `a row menu sets the due date from a tile or Pick, clears it, and picks a snooze`() = web {
         val task = service.create(Task(title = "Book train"))
         val menu = client.get("/active").bodyAsText()
-        assertTrue(menu.contains("side-switch") && menu.contains(Labels.PICK_DATE) && !menu.contains(Labels.NO_DUE))
+        assertTrue(menu.contains("side-switch") && menu.contains(Labels.PICK_DATE) && !menu.contains("<span>${Labels.NO_DUE}</span>"))
         client.post("/tasks/${task.id}/due?on=next_week&mode=ACTIVE")
         assertEquals(com.kzhovn.todoapp.data.DueChoice.NEXT_WEEK.at(service.now()), service.get(task.id)!!.dueDate)
-        assertTrue(client.get("/active").bodyAsText().contains(Labels.NO_DUE))
+        assertTrue(client.get("/active").bodyAsText().contains("<span>${Labels.NO_DUE}</span>"))
         client.submitForm("/tasks/${task.id}/due?mode=ACTIVE", parameters { append("date", "2026-12-10"); append("time", "") })
         assertEquals(com.kzhovn.todoapp.data.dayStart(java.time.LocalDate.of(2026, 12, 10)), service.get(task.id)!!.dueDate)
         client.post("/tasks/${task.id}/due?on=none&mode=ACTIVE")
@@ -256,14 +257,32 @@ class WebTest {
         val all = client.get("/list/all?q=BUG").bodyAsText()
         assertTrue(all.contains(">Fix bug<") && all.contains(">Work<") && all.contains(">Bug next week<"))
         assertFalse(all.contains(">Buy milk<") || all.contains(">Old bug<"))
-        assertTrue(client.get("/list/all?q=bug&completed=1").bodyAsText().contains(">Old bug<"))
+        assertTrue(client.get("/list/all?q=bug+done").bodyAsText().contains(">Old bug<"))
         val active = client.get("/list/active?q=bug").bodyAsText()
         assertTrue(active.contains(">Fix bug<") && active.contains(Labels.moreInAll(1)))
         assertFalse(active.contains(">Bug next week<"))
         assertFalse(client.get("/list/active?folder=${work.id}").bodyAsText().contains(">Buy milk<"))
-        assertFalse(client.get("/list/active?starred=1").bodyAsText().contains(">Buy milk<"))
+        assertFalse(client.get("/list/active?q=*").bodyAsText().contains(">Buy milk<"))
         // Typing keeps the address in step, so a reload keeps the search.
         assertEquals("/active?q=bug", client.get("/list/active?q=bug&search=1").headers["HX-Replace-Url"])
+    }
+
+    @Test
+    fun `All's filter chips type quick add's marks into the search, which takes OR and brackets`() = web {
+        val personal = service.create(Task(type = TaskType.FOLDER, title = "Personal"))
+        service.create(Task(title = "Renew passport", parentId = personal.id, isStarred = true))
+        service.create(Task(title = "Pay rent", parentId = personal.id, isHighPriority = true))
+        service.create(Task(title = "Try pottery", parentId = personal.id, isMaybe = true))
+        val all = client.get("/all").bodyAsText()
+        // Each chip links to the list with its word added, and holds its "not" for a right-click.
+        assertTrue(all.contains("href=\"/all?q=${"*".encodeURLParameter()}\"") && all.contains("data-not=\"/all?q=${"-?".encodeURLParameter()}\""))
+        val either = client.get("/list/all?q=" + "* OR !".encodeURLParameter()).bodyAsText()
+        assertTrue(either.contains(">Renew passport<") && either.contains(">Pay rent<") && !either.contains(">Try pottery<"))
+        assertTrue(either.contains("pill filter-chip set"))
+        val notMaybe = client.get("/list/all?q=" + "personal: -?".encodeURLParameter()).bodyAsText()
+        assertTrue(notMaybe.contains(">Pay rent<") && !notMaybe.contains(">Try pottery<"))
+        // Active leaves out the chips that can't match there.
+        assertFalse(client.get("/active").bodyAsText().contains(Labels.DONE_FILTER + "</a>"))
     }
 
     @Test
@@ -437,7 +456,7 @@ class WebTest {
     @Test
     fun `a search for completed tasks reopens them, and quick add in Doing stars`() = web {
         val done = service.create(Task(title = "Old bug", isComplete = true, completedAt = 1))
-        assertTrue(client.get("/list/all?q=bug&completed=1").bodyAsText().contains("/tasks/${done.id}/uncomplete"))
+        assertTrue(client.get("/list/all?q=bug+done").bodyAsText().contains("/tasks/${done.id}/uncomplete"))
 
         client.submitForm("/quickadd", parameters { append("text", "call mom"); append("mode", "DOING") })
         client.submitForm("/quickadd", parameters { append("text", "call dad"); append("mode", "ACTIVE") })

@@ -1,5 +1,7 @@
 package com.kzhovn.todoapp.ui
 
+import com.kzhovn.todoapp.data.TaskType
+import com.kzhovn.todoapp.data.parseQuery
 import com.kzhovn.todoapp.data.subtaskCounts
 import com.kzhovn.todoapp.data.dueOutsideMode
 import com.kzhovn.todoapp.data.DueDates
@@ -58,7 +60,7 @@ class TaskListViewModel(
     private var shown = Shown(TaskListMode.DOING, "", SearchFilters())
 
     // While searching, what for (the rows show the line of notes a task matched on): the text, less any "@home".
-    var searchQuery: String? = null
+    var searchWords: List<String> = emptyList()
         private set
     private var reloading: Job? = null
 
@@ -152,12 +154,15 @@ class TaskListViewModel(
         val (text, typed) = parseSearch(query, _allContexts.value.values)
         val filters = picked.copy(contextId = typed ?: picked.contextId)
         val filtering = text.isNotBlank() || filters != SearchFilters()
-        val matches = searchMatcher(all, _contextsByTaskId.value, text, filters)
-        fun <T> List<T>.matching(task: (T) -> Task) = if (filtering) filter { matches(task(it)) } else this
-        searchQuery = text.ifBlank { null }
-        _shownContext.value = filters.contextId
         // Filtered by a context, its tasks show as if it held: they're what was asked for.
         val asIfOn = filters.contextId?.takeIf { it != SearchFilters.NO_CONTEXT }
+        val searched = parseQuery(text, all.filter { it.type == TaskType.FOLDER || it.type == TaskType.PROJECT }, _allContexts.value.values, now)
+        // "active" goes by Active as this list shows it (the @ filter's as-if-on too).
+        val activeIds = if (searched.needsActive) repository.getActiveTasksFrom(all, _contextsByTaskId.value, now, asIfOn = asIfOn).map { it.id }.toSet() else emptySet()
+        val matches = searchMatcher(all, _contextsByTaskId.value, searched, filters, { _dues.value.at(it) }, now) { activeIds }
+        fun <T> List<T>.matching(task: (T) -> Task) = if (filtering) filter { matches(task(it)) } else this
+        searchWords = searched.words
+        _shownContext.value = filters.contextId
         _dueOutside.value = emptyList()
         _doingSections.value = DoingSections(emptyList(), emptyList())
         _waiting.value = (if (mode == TaskListMode.DOING) waitingToCheck(all, now).filter { inMode(it, folder, byId) } else emptyList()).matching { it }

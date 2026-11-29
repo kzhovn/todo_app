@@ -115,6 +115,15 @@ object Labels {
     const val ADD_RANGE = "Add"
     // The widget's header while its ◎ waits for a row to focus on.
     const val TAP_TO_FOCUS = "Tap a task to focus"
+    // The filter chips over All and Active (FilterChips.kt).
+    const val HIGH = "High"
+    const val DONE_FILTER = "Done"
+    const val DUE_OVERDUE = "Overdue"
+    const val THIS_WEEK = "This week"
+    const val HAS_DUE = "Has a due date"
+    const val NO_DUE_DATE = "No due date"
+    const val ANY_FOLDER = "Any folder"
+    const val ANY_DUE = "Any due date"
     // Review's hours in the shown calendars (calendarMinutes).
     const val CALENDAR_TIME = "Calendar time"
     const val CALENDAR_TIME_CAPTION = "hours of events · Free, all-day and maybe ones left out"
@@ -256,12 +265,21 @@ object Labels {
 
     // Search filters
     const val STARRED = "Starred"
-    const val COMPLETED = "Completed"
-    const val DUE_AFTER = "Due after"
-    const val DUE_BEFORE = "Due before"
 
     // Quick add's cheat sheet, its own screen on the phone and page on the web
     const val SYNTAX = "Quick add syntax"
+    // Search's filters (SearchQuery), in quick add's own marks; the chips over All and Active type them.
+    const val SEARCH_SYNTAX_HEAD = "Search (the chips over All and Active type these)"
+    val SEARCH_SYNTAX = listOf(
+        "* · ! · ?" to "starred · high priority · maybe",
+        "active · done" to "in Active now · completed (only shown when asked for)",
+        "-d today · -d fri · -d <fri" to "due that day · due by then",
+        "-d overdue · -d week · -d any · -d none" to "overdue · due this week · has a due date · has none",
+        "work: · @home" to "in a folder or project · a context (names without spaces)",
+        "-?  -@home  -(…)" to "not",
+        "* OR !  ·  (* OR !) -d week" to "either · brackets group; words side by side all have to match",
+        "passport" to "anything else is found in titles and notes",
+    )
     const val DISCORD_SYNTAX_HEAD = "Discord (.help for more)"
     val DISCORD_SYNTAX = listOf(
         "-- …" to "any quick add above",

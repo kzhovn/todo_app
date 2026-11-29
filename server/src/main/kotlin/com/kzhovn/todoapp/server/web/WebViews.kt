@@ -1,6 +1,16 @@
 package com.kzhovn.todoapp.server.web
 
 import kotlinx.html.unsafe
+import com.kzhovn.todoapp.data.setFolderFilter
+import com.kzhovn.todoapp.data.folderFilter
+import com.kzhovn.todoapp.data.setDueFilter
+import com.kzhovn.todoapp.data.dueFilter
+import com.kzhovn.todoapp.data.DUE_FILTERS
+import com.kzhovn.todoapp.data.markLabel
+import com.kzhovn.todoapp.data.filterMarks
+import com.kzhovn.todoapp.data.toggleChip
+import com.kzhovn.todoapp.data.chipState
+import com.kzhovn.todoapp.data.ChipState
 import com.kzhovn.todoapp.data.NoteMarkdown
 import org.commonmark.node.Link
 import org.commonmark.renderer.html.AttributeProvider
@@ -228,25 +238,37 @@ private fun FlowContent.searchForm(data: ListData) = form(action = data.mode.pat
         }
     }
     contextPick(data)
-    val filtersSet = data.search.copy(text = "", context = null) != ListSearch() || (data.folder != null && data.mode != ListMode.ALL)
-    details(classes = if (filtersSet) "pp filters set" else "pp filters") {
-        summary(classes = "pill") { +"Filters ▾" }
+}
+
+// The filter chips over All and Active (FilterChips.kt): each a link to the list with its word in or out of the box,
+// a right-click its "not" (app.js); Due ▾ and Folder ▾ pick one of theirs.
+private fun FlowContent.filterChips(data: ListData) = div(classes = "filter-chips") {
+    val text = data.search.text
+    fun href(newText: String) = data.pathOf(data.mode, data.folder, data.search.copy(text = newText))
+    filterMarks(onAll = data.mode == ListMode.ALL).forEach { mark ->
+        val state = chipState(text, mark.token)
+        a(href = href(toggleChip(text, mark.token, not = false)), classes = "pill filter-chip" + when (state) { ChipState.ON -> " set"; ChipState.NOT -> " not"; ChipState.OFF -> "" }) {
+            attributes["data-not"] = href(toggleChip(text, mark.token, not = true))
+            if (state == ChipState.NOT) +"not "
+            +markLabel(mark)
+        }
+    }
+    val due = dueFilter(text)
+    details(classes = "pp chip-menu") {
+        summary(classes = if (due != null) "pill set" else "pill") { +"${DUE_FILTERS.firstOrNull { it.second == due }?.first ?: Labels.DUE} ▾" }
         div(classes = "pop") {
-            label { checkBoxInput(name = "starred") { checked = data.search.starred }; +" ${Labels.STARRED}" }
-            // Doing and Active never hold completed tasks.
-            if (data.mode == ListMode.ALL) label { checkBoxInput(name = "completed") { checked = data.search.completed }; +" ${Labels.COMPLETED}" }
-            else select {
-                name = "folder"
-                option { value = ""; +"Any ${Labels.FOLDER.lowercase()}" }
-                folderTree(data.all.filter { it.type == TaskType.FOLDER }).forEach { (f, depth) ->
-                    option { value = f.id.toString(); selected = data.folder == f.id; +(INDENT.repeat(depth) + f.title) }
-                }
-            }
-            span(classes = "date-filter") {
-                +"Due "
-                dateInput(name = "after") { value = data.search.after?.toString().orEmpty(); attributes["aria-label"] = Labels.DUE_AFTER }
-                +"–"
-                dateInput(name = "before") { value = data.search.before?.toString().orEmpty(); attributes["aria-label"] = Labels.DUE_BEFORE }
+            if (due != null) a(href = href(setDueFilter(text, null))) { +Labels.ANY_DUE }
+            DUE_FILTERS.forEach { (label, word) -> a(href = href(setDueFilter(text, word)), classes = if (word == due) "current" else null) { +label } }
+        }
+    }
+    val folders = data.all.filter { it.type == TaskType.FOLDER }
+    val folder = folderFilter(text, folders)
+    details(classes = "pp chip-menu") {
+        summary(classes = if (folder != null) "pill set" else "pill") { +"${folder?.title ?: Labels.FOLDER} ▾" }
+        div(classes = "pop") {
+            if (folder != null) a(href = href(setFolderFilter(text, null, folders))) { +Labels.ANY_FOLDER }
+            folderTree(folders).forEach { (f, depth) ->
+                a(href = href(setFolderFilter(text, f, folders)), classes = if (f.id == folder?.id) "current" else null) { +(INDENT.repeat(depth) + f.title) }
             }
         }
     }
@@ -268,6 +290,7 @@ fun DIV.listContents(data: ListData) {
     data.stalled?.let { stalledPrompt(it, data) }
     if (data.mode == ListMode.DOING) eventLines(data.service, data)
     runningSection(data)
+    if (data.mode == ListMode.ALL || data.mode == ListMode.ACTIVE) filterChips(data)
     if (data.mode == ListMode.ALL) {
         if (data.roots.isEmpty()) p(classes = "empty") { +Labels.NOTHING_HERE }
         tree(data, data.roots, parentId = null, depth = 0)
@@ -473,7 +496,7 @@ internal fun FlowContent.taskRow(data: ListData, task: Task, depth: Int, outline
                 if (!task.notes.isNullOrBlank()) span(classes = "has-notes") { attributes["title"] = Labels.HAS_NOTES; icon(Icon.NOTES, "") }
             }
             // Found by its notes: the line that matched, under the title.
-            notesMatch(task, data.searchText)?.let { div(classes = "notes-line") { +it } }
+            notesMatch(task, data.query.words)?.let { div(classes = "notes-line") { +it } }
         }
         // A timed task's play button, "▶ 1h"; app.js runs the countdown (one at a time, per browser)
         // and shows the time left on it. A wait's timer runs by itself (Workflows.kt).

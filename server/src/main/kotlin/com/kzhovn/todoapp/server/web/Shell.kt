@@ -391,6 +391,8 @@ fun HTML.syntaxPage(service: TaskService) = shellPage(service, "Raspberry · ${L
         rows(Labels.QUICK_ADD_SYNTAX)
         div(classes = "key-head") { +"Keys (not while typing)" }
         rows(KEYS)
+        div(classes = "key-head") { +Labels.SEARCH_SYNTAX_HEAD }
+        rows(Labels.SEARCH_SYNTAX)
         div(classes = "key-head") { +Labels.DISCORD_SYNTAX_HEAD }
         rows(Labels.DISCORD_SYNTAX)
     }

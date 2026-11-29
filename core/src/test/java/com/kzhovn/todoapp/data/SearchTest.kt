@@ -15,7 +15,7 @@ class SearchTest {
         Task(id = 14, title = "Milk Projects", type = TaskType.FOLDER)
     )
     private fun search(query: String, filters: SearchFilters = SearchFilters(), contexts: Map<Long, Set<Long>> = emptyMap()) =
-        all.filter(searchMatcher(all, contexts, query, filters)).map { it.title }
+        all.filter(matcher(all, query, filters, contexts)).map { it.title }
 
     @Test
     fun `matches any case, ignores surrounding spaces, skips folders and completed tasks`() {
@@ -24,7 +24,7 @@ class SearchTest {
 
     @Test
     fun `percent and underscore match themselves`() {
-        assertEquals(listOf("50% off milk"), search("50%", SearchFilters(includeCompleted = true)))
+        assertEquals(listOf("50% off milk"), search("50% done"))
         assertEquals(emptyList<String>(), search("_"))
     }
 
@@ -66,11 +66,14 @@ class SearchTest {
     @Test
     fun `notes match too, and the matching line is shown only when the title didn't match`() {
         val bank = Task(id = 20, title = "Call the bank", notes = "Ask about the fee\nRef 4417-22")
-        assert(searchMatcher(listOf(bank), emptyMap(), "4417", SearchFilters())(bank))
-        assertEquals("Ref 4417-22", notesMatch(bank, "4417"))
-        assertEquals(null, notesMatch(bank, "bank"))
+        assert(matcher(listOf(bank), "4417")(bank))
+        assertEquals("Ref 4417-22", notesMatch(bank, listOf("4417")))
+        assertEquals(null, notesMatch(bank, listOf("bank")))
         val long = Task(id = 21, title = "Trip", notes = "word ".repeat(30) + "passport " + "more ".repeat(30))
-        val cut = notesMatch(long, "passport")!!
+        val cut = notesMatch(long, listOf("passport"))!!
         assert(cut.startsWith("…") && cut.endsWith("…") && "passport" in cut && cut.length < 120) { cut }
     }
 }
+
+internal fun matcher(all: List<Task>, query: String, filters: SearchFilters = SearchFilters(), contexts: Map<Long, Set<Long>> = emptyMap()) =
+    searchMatcher(all, contexts, parseQuery(query, emptyList(), emptyList(), 0), filters, { it.dueDate }, 0) { emptySet() }

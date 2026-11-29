@@ -268,9 +268,6 @@ form.inline button { padding: 6px 10px; border: 1px solid var(--border); border-
 .search-q { flex: 1; min-width: 0; padding: 7px 12px; font: inherit; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .list-search .pill { white-space: nowrap; }
 .list-search .context-filter { text-decoration: none; }
-.filters .pop { left: auto; right: 0; flex-direction: column; align-items: flex-start; font-size: 13px; }
-.filters select, .filters input[type=date] { font: inherit; font-size: 13px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--ink); padding: 3px 6px; }
-.date-filter { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
 .row .notes-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Searched All tree: a match's parents, there only to place it. */
 .row.parent-only .edit { color: var(--muted); }
@@ -826,3 +823,12 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 :is(.notes-preview, .focus-notes) :is(ul, ol) { padding-left: 20px; }
 :is(.notes-preview, .focus-notes) :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; }
 :is(.notes-preview, .focus-notes) code { font-size: .92em; background: var(--tile); border-radius: 3px; padding: 0 3px; }
+
+/* The filter chips over All and Active (filterChips): a chip's "not" is amber; Due ▾ and Folder ▾ open a menu. */
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 12px 8px; }
+.filter-chips .pill { font-size: 12px; text-decoration: none; }
+.filter-chip.not { background: var(--today-bg); color: var(--today); border-color: var(--today-bg); }
+.chip-menu { position: relative; }
+.chip-menu .pop { display: flex; flex-direction: column; min-width: 160px; }
+.chip-menu .pop a { display: block; padding: 5px 12px; color: var(--ink); text-decoration: none; font-size: 13px; white-space: pre; }
+.chip-menu .pop a:hover, .chip-menu .pop a.current { background: var(--accent-soft); }

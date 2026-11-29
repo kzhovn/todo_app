@@ -153,6 +153,6 @@ class CalendarEventsTest {
         val (all, edges) = linked(tasks, Triple(1, party, true))
         assertEquals(listOf("Buy Maya a gift", "Send thank-you note"), buildOutlinerTree(all).map { it.task.title })
         assertEquals(listOf("Send thank-you note"), linkCandidates(gift, LinkKind.PREREQUISITE, all, edges).map { it.title })
-        assertFalse(searchMatcher(all, emptyMap(), "maya", SearchFilters())(all.single { it.type == TaskType.EVENT }))
+        assertFalse(matcher(all, "maya")(all.single { it.type == TaskType.EVENT }))
     }
 }

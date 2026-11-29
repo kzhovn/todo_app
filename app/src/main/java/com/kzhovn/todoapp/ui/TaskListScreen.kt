@@ -163,7 +163,7 @@ fun TaskListScreen(
     fun Row(task: Task, last: Boolean) {
         // The bar shows the nearest folder ancestor's color, even for a subtask of a task.
         val barColor = nearestFolder(task, allById)?.let { colors[it.id] } ?: LedgerBorder
-        val notesLine = viewModel.searchQuery?.let { notesMatch(task, it) }
+        val notesLine = notesMatch(task, viewModel.searchWords)
         val row = @Composable { TaskRow(task, dues.of(task), subtaskCounts[task.id], barColor, task.id in selectedIds, subtaskParentTitle(task, allById), onCheck, onStar, onEdit, onSnooze, notesLine, inOrderStep = allById[task.parentId]?.sequential == true, showStale = doing) }
         // Swipe right to add a subtask (a checklist's are items), as in the All tree.
         SwipeToAddSubtask({ onAddSubtask(task.id) }, row)

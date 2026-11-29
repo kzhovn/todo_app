@@ -290,6 +290,9 @@ object QuickAddParser {
         return (hour to minute).takeIf { hour in 0..23 && minute in 0..59 }
     }
 
+    // A day as quick add reads one ("fri", "tomorrow", "nov 20", "+3d"), its midnight; search's "-d fri" too.
+    fun dateOf(value: String, now: Long): Long? = parseDate(value, now)
+
     private fun parseDate(value: String, now: Long): Long? {
         val word = value.lowercase().replace(SPACES, " ").trim()
         val today = localDay(now)

@@ -1,5 +1,8 @@
 package com.kzhovn.todoapp.server.web
 
+import com.kzhovn.todoapp.data.parseQuery
+import com.kzhovn.todoapp.data.SearchQuery
+import com.kzhovn.todoapp.data.TaskType
 import com.kzhovn.todoapp.data.waitingBlocks
 import com.kzhovn.todoapp.repository.DoingLists
 import com.kzhovn.todoapp.repository.RunningWait
@@ -52,30 +55,14 @@ data class CalendarView(val month: YearMonth, val day: LocalDate?, val kinds: Se
 
 // A list's search box and filters, and its context filter (`context`, kept when the box is cleared). The search
 // narrows the list in place: Doing and Active keep their sections, the All tree keeps the matches' parents.
-data class ListSearch(
-    val text: String = "",
-    val context: Long? = null,
-    val starred: Boolean = false,
-    val completed: Boolean = false,
-    val after: LocalDate? = null,
-    val before: LocalDate? = null
-) {
-    val params: List<String> get() = listOfNotNull(
-        text.takeIf { it.isNotBlank() }?.let { "q=" + it.encodeURLParameter() }, context?.let { "context=$it" },
-        "starred=1".takeIf { starred }, "completed=1".takeIf { completed }, after?.let { "after=$it" }, before?.let { "before=$it" }
-    )
-    // The box or its filters, not just the context.
-    val searching: Boolean get() = copy(context = null) != ListSearch()
+// The search box (its words and filters, SearchQuery) and the picked @ context.
+data class ListSearch(val text: String = "", val context: Long? = null) {
+    val params: List<String> get() = listOfNotNull(text.takeIf { it.isNotBlank() }?.let { "q=" + it.encodeURLParameter() }, context?.let { "context=$it" })
+    // The box, not just the context.
+    val searching: Boolean get() = text.isNotBlank()
 }
 
-internal fun Parameters.listSearch() = ListSearch(
-    text = this["q"].orEmpty(),
-    context = this["context"]?.toLongOrNull(),
-    starred = this["starred"] != null,
-    completed = this["completed"] != null,
-    after = this["after"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-    before = this["before"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-)
+internal fun Parameters.listSearch() = ListSearch(text = this["q"].orEmpty(), context = this["context"]?.toLongOrNull())
 
 // Where a list is: its mode, a folder's view of the All tree (a folder filter on Doing and Active), the calendar's
 // month and day, the search.
@@ -126,14 +113,16 @@ class ListData(
     // The search's text, an "@home" typed in it read as the context filter (over the one picked).
     private val parsed by lazy { parseSearch(search.text, contexts) }
     val searchText: String get() = parsed.first
+    // The box's words and filters (SearchQuery): "folder:" names folders and projects; "@name" contexts.
+    val query: SearchQuery by lazy { parseQuery(searchText, all.filter { it.type == TaskType.FOLDER || it.type == TaskType.PROJECT }, contexts, now) }
     val contextId: Long? by lazy { parsed.second ?: search.context }
     val filtering: Boolean get() = search.searching || contextId != null || (folder != null && mode != ListMode.ALL)
     private val matches: (Task) -> Boolean by lazy {
         val filters = SearchFilters(
-            folderId = folder.takeIf { mode != ListMode.ALL }, contextId = contextId, starredOnly = search.starred, includeCompleted = search.completed,
-            dueAfter = search.after?.atTimeMillis(LocalTime.MIDNIGHT), dueBefore = search.before?.atTimeMillis(LocalTime.MIDNIGHT)
+            folderId = folder.takeIf { mode != ListMode.ALL }, contextId = contextId
         )
-        searchMatcher(all, service.contextIdsByTask(), searchText, filters)
+        // "active" goes by Active as this list shows it (the @ filter's as-if-on too).
+        searchMatcher(all, service.contextIdsByTask(), query, filters, { dues.at(it) }, now) { shownActive.map { it.id }.toSet() }
     }
     private fun <T> List<T>.matching(task: (T) -> Task) = if (filtering) filter { matches(task(it)) } else this
     // Folder mode: the folder every device is zoomed into (null: none). Doing and Active follow it
@@ -186,7 +175,7 @@ class ListData(
     // The tree's top level for this view: a folder's contents, the mode's, or everything. As the phone's:
     // completed tasks and projects drop out (their open subtasks move up); completed checklists stay, struck through.
     val roots: List<OutlinerNode> by lazy {
-        val tree = buildOutlinerTree(all, hideCompleted = !search.completed, rootId = folder ?: modeFolder?.id)
+        val tree = buildOutlinerTree(all, hideCompleted = !query.includesDone, rootId = folder ?: modeFolder?.id)
         if (filtering) pruneTree(tree, all.filter(matches).map { it.id }.toSet()) else tree
     }
 

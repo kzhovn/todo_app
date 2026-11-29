@@ -111,7 +111,7 @@ import com.kzhovn.todoapp.sync.SyncWorker
 import com.kzhovn.todoapp.data.SearchFilters
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.quickadd.QuickAddActivity
-import com.kzhovn.todoapp.ui.FilterPanel
+import com.kzhovn.todoapp.ui.FilterChips
 import com.kzhovn.todoapp.ui.OutlinerScreen
 import com.kzhovn.todoapp.ui.TaskEditActivity
 import com.kzhovn.todoapp.ui.TaskListMode
@@ -179,8 +179,6 @@ class MainActivity : ComponentActivity() {
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             var searchMode by remember { mutableStateOf(false) }
             var query by remember { mutableStateOf("") }
-            var showFilters by remember { mutableStateOf(false) }
-            var filters by remember { mutableStateOf(SearchFilters()) }
             val pickedContext by ContextFilter.id.collectAsState()
             // Non-null while "From template…" is open: the templates, and everything (for their folders).
             var templatePicker by remember { mutableStateOf<Pair<List<Task>, Map<Long, Task>>?>(null) }
@@ -188,20 +186,18 @@ class MainActivity : ComponentActivity() {
             var selection by remember { mutableStateOf<Set<Long>?>(null) }
             BackHandler(enabled = selection != null) { selection = null }
             val focusManager = LocalFocusManager.current
-            // The search goes, with its filters; the context filter stays until cleared.
+            // The search goes, with the filters typed in it; the context filter stays until cleared.
             val closeSearch = {
                 searchMode = false
                 query = ""
-                showFilters = false
-                filters = SearchFilters()
                 focusManager.clearFocus()
             }
             BackHandler(enabled = searchMode && selection == null) { closeSearch() }
             // What the list shows; it reloads itself on data changes (see TaskListViewModel). Resuming
             // reloads too, since time passing (a start date arriving) changes Doing/Active without any write.
             // A search (and the context filter) narrows the tab in place.
-            LifecycleResumeEffect(selectedMode, query, filters, pickedContext, mode?.id) {
-                viewModel.load(selectedMode, query, filters.copy(contextId = pickedContext))
+            LifecycleResumeEffect(selectedMode, query, pickedContext, mode?.id) {
+                viewModel.load(selectedMode, query, SearchFilters(contextId = pickedContext))
                 onPauseOrDispose { }
             }
 
@@ -264,7 +260,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     // The search bar sits in the top bar; typing in it narrows the list below. While searching,
-                    // the menu makes way for a back arrow, and the filters' button comes in. @ is the context filter.
+                    // the menu makes way for a back arrow. @ is the context filter.
                     if (selection == null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                         if (searchMode) {
                             IconButton(onClick = closeSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search") }
@@ -275,22 +271,8 @@ class MainActivity : ComponentActivity() {
                             query, searching = searchMode, onStart = { searchMode = true }, onChange = { query = it }, modifier = Modifier.weight(1f),
                             placeholder = "${Labels.SEARCH} " + (mode?.title ?: when (selectedMode) { TaskListMode.DOING -> Labels.DOING; TaskListMode.ACTIVE -> Labels.ACTIVE; TaskListMode.ALL -> Labels.ALL })
                         )
-                        if (searchMode) {
-                            IconButton(onClick = { showFilters = !showFilters }) {
-                                Icon(
-                                    Icons.Filled.FilterList,
-                                    contentDescription = "Filters",
-                                    tint = if (filters != SearchFilters()) LedgerAccent else LedgerMuted
-                                )
-                            }
-                        }
                         val summaries by viewModel.contextSummaries.collectAsState()
                         ContextButton(summaries, pickedContext, onPick = { ContextFilter.id.value = it }, onCycle = viewModel::cycleForced)
-                    }
-                    if (showFilters) {
-                        // The list's own data (it reloads on any change), for the filters' choices.
-                        val allById by viewModel.allById.collectAsState()
-                        FilterPanel(filters = filters, folders = allById.values.filter { it.type == TaskType.FOLDER }, showCompleted = selectedMode == TaskListMode.ALL, onFiltersChange = { filters = it })
                     }
 
                     TabRow(selectedTabIndex = TaskListMode.entries.indexOf(selectedMode)) {
@@ -300,6 +282,14 @@ class MainActivity : ComponentActivity() {
                                 onClick = { selectedMode = mode },
                                 text = { Text(mode.name) }
                             )
+                        }
+                    }
+                    // All and Active's filter chips: they type into the search box (opening it), so its back arrow clears them.
+                    if (selection == null && selectedMode != TaskListMode.DOING) {
+                        val allById by viewModel.allById.collectAsState()
+                        FilterChips(query, onAll = selectedMode == TaskListMode.ALL, folders = allById.values.filter { it.type == TaskType.FOLDER }) {
+                            query = it
+                            searchMode = true
                         }
                     }
                     // In select mode every tap on a row toggles its selection instead. Only tasks and

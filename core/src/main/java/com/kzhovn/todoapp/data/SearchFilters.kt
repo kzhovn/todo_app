@@ -2,15 +2,9 @@ package com.kzhovn.todoapp.data
 
 import com.kzhovn.todoapp.quickadd.takeContexts
 
-// contextId: a context, or NO_CONTEXT for tasks without one (their own or inherited).
-data class SearchFilters(
-    val folderId: Long? = null,
-    val contextId: Long? = null,
-    val starredOnly: Boolean = false,
-    val includeCompleted: Boolean = false,
-    val dueAfter: Long? = null,
-    val dueBefore: Long? = null
-) {
+// Narrowing kept apart from the typed search (SearchQuery): folder mode's folder, and the @ context filter
+// (a context, or NO_CONTEXT for tasks without one, their own or inherited).
+data class SearchFilters(val folderId: Long? = null, val contextId: Long? = null) {
     companion object { const val NO_CONTEXT = -1L }
 }
 
@@ -19,12 +13,12 @@ data class SearchFilters(
 fun parseSearch(text: String, contexts: Collection<TaskContext>): Pair<String, Long?> =
     takeContexts(text, contexts).let { (rest, ids) -> rest.trim().replace(Regex("\\s+"), " ") to ids.lastOrNull() }
 
-// The line of a task's notes a search matched, shown under its title in the searched list; null when the
-// title matched (it says enough) or nothing in the notes did.
-fun notesMatch(task: Task, query: String): String? {
-    val q = query.trim().takeIf { it.isNotEmpty() } ?: return null
-    if (task.title.contains(q, ignoreCase = true)) return null
-    val line = task.notes?.lines()?.firstOrNull { it.contains(q, ignoreCase = true) }?.trim() ?: return null
+// The line of a task's notes a search's words matched, shown under its title in the searched list; null when the
+// title has them all (it says enough) or the notes have none.
+fun notesMatch(task: Task, words: List<String>): String? {
+    val ws = words.map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() } ?: return null
+    if (ws.all { task.title.contains(it, ignoreCase = true) }) return null
+    val (line, q) = task.notes?.lines()?.firstNotNullOfOrNull { l -> ws.firstOrNull { l.contains(it, ignoreCase = true) }?.let { l.trim() to it } } ?: return null
     // A long line is cut to the part around the match.
     val at = line.indexOf(q, ignoreCase = true)
     val start = (at - 40).coerceAtLeast(0).let { s -> line.lastIndexOf(' ', s).takeIf { it in 1 until at }?.plus(1) ?: s }
@@ -32,19 +26,19 @@ fun notesMatch(task: Task, query: String): String? {
     return (if (start > 0) "…" else "") + line.substring(start, end) + (if (end < line.length) "…" else "")
 }
 
-// Search, shared by the app and the server: title (or notes) contains the query (any case, spaces
-// around it ignored), plus the filters. A folder filter takes everything under the folder, subfolders included;
-// a context filter goes by the contexts a task has or inherits, as Active does.
-fun searchMatcher(all: Collection<Task>, contextsByTaskId: Map<Long, Set<Long>>, query: String, filters: SearchFilters): (Task) -> Boolean {
+// Search, shared by the app and the server: the typed query (SearchQuery), then the filters. A folder filter takes
+// everything under the folder, subfolders included; a context filter goes by the contexts a task has or inherits,
+// as Active does. `activeIds`: the tasks in Active now, worked out only if the query asks.
+fun searchMatcher(
+    all: Collection<Task>, contextsByTaskId: Map<Long, Set<Long>>, query: SearchQuery, filters: SearchFilters,
+    dueOf: (Task) -> Long?, now: Long, activeIds: () -> Set<Long>
+): (Task) -> Boolean {
     val byId = all.associateBy { it.id }
-    val q = query.trim()
+    val active by lazy(LazyThreadSafetyMode.NONE, activeIds)
+    val env = SearchEnv(byId, contextsByTaskId, dueOf, now) { active }
     return { t ->
-        !t.type.isContainer && !t.type.isHidden &&(t.title.contains(q, ignoreCase = true) || notesMatch(t, query) != null) &&
-            (filters.includeCompleted || !t.isComplete) &&
+        !t.type.isContainer && !t.type.isHidden && query.matches(t, env) &&
             filters.folderId.let { it == null || isUnder(t, it, byId) } &&
-            (!filters.starredOnly || t.isStarred) &&
-            filters.dueAfter.let { after -> after == null || t.dueDate.let { it != null && it >= after } } &&
-            filters.dueBefore.let { before -> before == null || t.dueDate.let { it != null && it <= before } } &&
             filters.contextId.let { c ->
                 c == null || resolveEffective(t, byId, contextsByTaskId).effectiveContextIds.let { if (c == SearchFilters.NO_CONTEXT) it.isEmpty() else c in it }
             }

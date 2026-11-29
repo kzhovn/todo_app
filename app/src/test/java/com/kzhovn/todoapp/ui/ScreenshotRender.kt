@@ -144,6 +144,21 @@ class ScreenshotRender {
     }
 
     @Test
+    fun filterChips() {
+        if (dir == null) return
+        val folders = listOf(Task(id = 1, title = "Personal", type = TaskType.FOLDER), Task(id = 2, title = "Work", type = TaskType.FOLDER))
+        compose.setContent {
+            LedgerTheme {
+                Column(Modifier.width(400.dp)) {
+                    FilterChips("* -? -d week", onAll = true, folders = folders) {}
+                    FilterChips("", onAll = false, folders = folders) {}
+                }
+            }
+        }
+        draw(compose.activity.window.decorView, "filter-chips")
+    }
+
+    @Test
     fun calendar() = drawCalendar(week = false)
 
     @Test

@@ -894,4 +894,11 @@
     });
     draw();
   });
+  // A filter chip's right-click: its "not" (-?), as a long press is on the phone.
+  document.addEventListener("contextmenu", (e) => {
+    const chip = e.target.closest(".filter-chip[data-not]");
+    if (!chip) return;
+    e.preventDefault();
+    location.href = chip.dataset.not;
+  });
 })();

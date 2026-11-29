@@ -34,6 +34,8 @@ class SyntaxActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(LedgerBackground).verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Text(Labels.SYNTAX, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = LedgerInk)
                     Labels.QUICK_ADD_SYNTAX.forEach { (syntax, meaning) -> KeyRow(syntax, meaning) }
+                    Text(Labels.SEARCH_SYNTAX_HEAD, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = LedgerMuted, modifier = Modifier.padding(top = 20.dp))
+                    Labels.SEARCH_SYNTAX.forEach { (syntax, meaning) -> KeyRow(syntax, meaning) }
                     Text(Labels.DISCORD_SYNTAX_HEAD, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = LedgerMuted, modifier = Modifier.padding(top = 20.dp))
                     Labels.DISCORD_SYNTAX.forEach { (syntax, meaning) -> KeyRow(syntax, meaning) }
                 }
