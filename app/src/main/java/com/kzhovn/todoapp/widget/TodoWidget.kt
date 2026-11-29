@@ -92,6 +92,8 @@ val WIDGET_FOLDER_KEY = longPreferencesKey("folder")
 val WIDGET_EXPANDED_KEY = stringSetPreferencesKey("expanded")
 // The header's ◎ with nothing pinned: the next row tapped opens focus on it (FocusActivity ends it, endFocusPick).
 val WIDGET_FOCUS_PICK_KEY = booleanPreferencesKey("focusPick")
+// Doing's "+ 4 repeats · 3 coming up" tapped open; folded again whenever the screen goes off (foldHeld).
+val WIDGET_HELD_OPEN_KEY = booleanPreferencesKey("heldOpen")
 
 fun Preferences.widgetMode(): WidgetMode =
     this[WIDGET_MODE_KEY]?.let { runCatching { WidgetMode.valueOf(it) }.getOrNull() } ?: WidgetMode.DOING
@@ -126,13 +128,19 @@ class TodoWidget : GlanceAppWidget() {
             fun List<Task>.shown() = filter { shownFolder == null || isUnder(it, shownFolder, allById) }
             val tasks = listed.shown()
             val held = doing?.let { Labels.doingHeld(it.repeats.shown().size, it.comingUp.shown().size) }
+            val heldSections = doing?.let { d ->
+                listOf(Labels.REPEATS to d.repeats, Labels.COMING_UP to d.comingUp)
+                    .map { (name, list) -> name to TodoWidgetPresenter.rows(list.shown(), allTasks, edges, now, urgentOnTop = true) }
+                    .filter { it.second.isNotEmpty() }
+            }.orEmpty()
             val folderName = shownFolder?.let { allById[it]?.title }
             return WidgetData(
                 TodoWidgetPresenter.rows(tasks, allTasks, edges, now, urgentOnTop = mode != WidgetMode.ALL),
                 // How many it holds, beside its name: "ACTIVE 17 · Work".
                 "${mode.label.uppercase()} ${tasks.size}" + folderName?.let { " · $it" }.orEmpty(),
                 held,
-                pinnedTask(allTasks)?.id
+                pinnedTask(allTasks)?.id,
+                heldSections
             )
         }
         val initial = load()
@@ -155,8 +163,10 @@ class TodoWidget : GlanceAppWidget() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         provideContent {
-            val (rows, header, held, pinnedId) = updates.collectAsState(initial).value
+            val (rows, header, held, pinnedId, heldSections) = updates.collectAsState(initial).value
             val picking = currentState(WIDGET_FOCUS_PICK_KEY) == true
+            val heldOpen = currentState(WIDGET_HELD_OPEN_KEY) == true && heldSections.isNotEmpty()
+            val toggleHeld = actionRunCallback<ToggleHeldAction>()
             Column(modifier = GlanceModifier.fillMaxSize().background(fixed(LedgerBackground)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -212,29 +222,43 @@ class TodoWidget : GlanceAppWidget() {
                         Text("+", style = TextStyle(color = fixed(LedgerAccent), fontSize = 24.sp, fontWeight = FontWeight.Bold))
                     }
                 }
-                if (rows.isEmpty()) {
+                if (rows.isEmpty() && !heldOpen) {
                     Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.fillMaxSize()) {
-                        Text(held ?: Labels.NOTHING_HERE, style = TextStyle(color = fixed(LedgerMuted), fontSize = 15.sp))
+                        Text(
+                            held?.let { "$it ▾" } ?: Labels.NOTHING_HERE, style = TextStyle(color = fixed(LedgerMuted), fontSize = 15.sp),
+                            modifier = if (held != null) GlanceModifier.clickable(toggleHeld) else GlanceModifier
+                        )
                     }
                 } else {
                     val expanded = currentState(WIDGET_EXPANDED_KEY).orEmpty()
                     // An expanded row's children follow it. Their item ids are negated: a subtask can also be a
                     // row of its own in Doing, and ids must be unique in the list.
-                    val entries = rows.flatMap { row ->
+                    fun List<WidgetTaskRow>.entries(): List<Pair<Long, Any>> = flatMap { row ->
                         listOf(row.id to row) + if (row.id.toString() in expanded) row.children.map { -it.id to (row to it) } else emptyList()
                     }
+                    // Doing's sections below the line, once it's open, each under its name; heading ids sit
+                    // just above the line's, clear of any task's.
+                    val heldEntries = if (!heldOpen) emptyList() else heldSections.flatMapIndexed { i, (name, sectionRows) ->
+                        listOf<Pair<Long, Any>>(Long.MIN_VALUE + 1 + i to name) + sectionRows.entries()
+                    }
                     LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                        items(entries, itemId = { it.first }) { (_, entry) ->
+                        val row: @androidx.compose.runtime.Composable (Any) -> Unit = { entry ->
                             when (entry) {
                                 is WidgetTaskRow -> WidgetRow(entry, entry.id.toString() in expanded, picking)
                                 is Pair<*, *> -> WidgetChildRow(entry.first as WidgetTaskRow, entry.second as WidgetChild)
+                                is String -> Text(entry, style = TextStyle(color = fixed(LedgerMuted), fontSize = 12.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp))
                             }
                         }
+                        items(rows.entries(), itemId = { it.first }) { row(it.second) }
                         held?.let { line ->
                             item(itemId = Long.MIN_VALUE) {
-                                Text(line, style = TextStyle(color = fixed(LedgerMuted), fontSize = 12.sp), modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp))
+                                Text(
+                                    "$line " + if (heldOpen) "▴" else "▾", style = TextStyle(color = fixed(LedgerMuted), fontSize = 12.sp),
+                                    modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp).clickable(toggleHeld)
+                                )
                             }
                         }
+                        items(heldEntries, itemId = { it.first }) { row(it.second) }
                     }
                 }
             }
@@ -372,7 +396,10 @@ private fun WidgetChildRow(parent: WidgetTaskRow, child: WidgetChild) {
 }
 
 // load()'s result.
-data class WidgetData(val rows: List<WidgetTaskRow>, val header: String, val held: String?, val pinnedId: Long?)
+data class WidgetData(
+    val rows: List<WidgetTaskRow>, val header: String, val held: String?, val pinnedId: Long?,
+    val heldSections: List<Pair<String, List<WidgetTaskRow>>>
+)
 
 private fun focusAction(taskId: Long, fromPick: Boolean): Action = actionStartActivity<FocusActivity>(
     actionParametersOf(ActionParameters.Key<Long>(FocusActivity.EXTRA_TASK_ID) to taskId, ActionParameters.Key<Boolean>(FocusActivity.EXTRA_FROM_WIDGET_PICK) to fromPick)
@@ -388,6 +415,20 @@ class ToggleFocusPickAction : ActionCallback {
 // A row picked for focus: every widget back to opening the editor.
 suspend fun endFocusPick(context: Context) = GlanceAppWidgetManager(context).getGlanceIds(TodoWidget::class.java).forEach { id ->
     updateAppWidgetState(context, id) { it.remove(WIDGET_FOCUS_PICK_KEY) }
+    TodoWidget().update(context, id)
+}
+
+class ToggleHeldAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        updateAppWidgetState(context, glanceId) { it[WIDGET_HELD_OPEN_KEY] = it[WIDGET_HELD_OPEN_KEY] != true }
+        TodoWidget().update(context, glanceId)
+    }
+}
+
+// Screen off (TodoApp listens): every open widget folds its held line again.
+suspend fun foldHeld(context: Context) = GlanceAppWidgetManager(context).getGlanceIds(TodoWidget::class.java).forEach { id ->
+    if (getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[WIDGET_HELD_OPEN_KEY] != true) return@forEach
+    updateAppWidgetState(context, id) { it.remove(WIDGET_HELD_OPEN_KEY) }
     TodoWidget().update(context, id)
 }
 

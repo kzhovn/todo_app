@@ -5,6 +5,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import androidx.glance.appwidget.updateAll
 import com.kzhovn.todoapp.widget.TodoWidget
+import com.kzhovn.todoapp.widget.foldHeld
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
@@ -95,6 +100,13 @@ class TodoApp : Application() {
                 PinnedTask.refresh(this@TodoApp)
             }
         }
+        // Widgets fold Doing's held sections when the screen goes off. Screen-off can only be heard by a
+        // running app, so after the app was killed they stay open until a screen-off once it's back.
+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                CoroutineScope(Dispatchers.Default).launch { foldHeld(this@TodoApp) }
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         // Push shortly after any local edit, from any screen or the widget. Pull-applies clear
         // their own dirty marks, so they don't re-trigger this.
         database.invalidationTracker.addObserver(object : InvalidationTracker.Observer(TRACKED_TABLES) {
