@@ -663,6 +663,17 @@ class WebTest {
     }
 
     @Test
+    fun `the top bar gets a running wait to count down, with its workflow's icon`() = web {
+        client.submitForm("/quickadd", parameters { append("text", "Laundry > start wash > wait washing ~50m > switch to dryer"); append("mode", "DOING") })
+        assertNull(trayState(service, null).wait)
+        service.tasks().single { it.title == "Laundry" }.let { laundry -> service.update(laundry.id) { it.copy(icon = "🧺") } }
+        client.post("/tasks/${service.tasks().single { it.title == "start wash" }.id}/complete?mode=DOING")
+        val wait = trayState(service, null).wait!!
+        assertEquals("washing" to "🧺", wait.title to wait.icon)
+        assertTrue(wait.endsAt - service.now() in 49 * 60_000L..50 * 60_000L)
+    }
+
+    @Test
     fun `a workflow from quick add runs its wait on Doing's Running line and stars the next step`() = web {
         client.submitForm("/quickadd", parameters { append("text", "Laundry > start wash > wait washing ~50m > switch to dryer"); append("mode", "DOING") })
         val start = service.tasks().single { it.title == "start wash" }

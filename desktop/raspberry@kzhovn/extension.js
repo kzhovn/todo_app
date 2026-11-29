@@ -30,6 +30,11 @@ const countdown = (ms) => {
     const s = Math.max(0, Math.ceil(ms / 1000)), mm = String(Math.floor(s / 60) % 60).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
     return s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${Math.floor(s / 60)}:${ss}`;
 };
+// A running wait's time left in the label, worded like the server's durations: "32m", "1h 5m".
+const minutesLeft = (ms) => {
+    const m = Math.max(1, Math.ceil(ms / 60000));
+    return m < 60 ? `${m}m` : m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
 // A form body or query string; empty values are left out.
 const formEncode = (form) => Object.entries(form).filter(([, v]) => v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 // Quick add's Start and Due chips: quick add's own words, sent as typed.
@@ -178,15 +183,18 @@ class Indicator extends PanelMenu.Button {
         return p?.timerRemaining ?? null;
     }
 
-    // The top bar: the current task, "◎" in a focus session, and its timer's time left.
+    // The top bar: the current task, "◎" in a focus session, and its timer's time left; then a running wait's
+    // (its icon, else ⏳), gone once it's over (the server resolves it).
     _updateLabel() {
-        const pinned = this._state?.pinned, focus = this._state?.focus;
+        const pinned = this._state?.pinned, focus = this._state?.focus, wait = this._state?.wait;
         let text = null;
         if (focus?.done) text = '◎ Done: what next?';
         else if (pinned) {
             const left = this._timeLeft();
             text = (focus ? '◎ ' : '') + cut(pinned.title, TOP_BAR_CHARS) + (left == null ? '' : left <= 0 ? " · time's up" : ` · ${countdown(left)}`);
         }
+        const waitLeft = wait ? wait.endsAt - (Date.now() + (this._skew ?? 0)) : 0;
+        if (waitLeft > 0) text = (text ? `${text} · ` : '') + `${wait.icon ?? '⏳'} ${minutesLeft(waitLeft)}`;
         this._pinLabel.visible = !!text;
         if (text) this._pinLabel.text = text;
         const doing = this._state?.counts?.doing ?? 0;
@@ -200,9 +208,9 @@ class Indicator extends PanelMenu.Button {
         return left == null ? '' : left <= 0 ? "time's up" : countdown(left);
     }
 
-    // Ticks once a second, only while a timer runs.
+    // Ticks once a second, only while a timer or a wait runs.
     _syncTicker() {
-        const running = !!this._state?.pinned?.timerEndsAt;
+        const running = !!this._state?.pinned?.timerEndsAt || !!this._state?.wait;
         if (running && !this._ticker) {
             this._ticker = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
                 this._updateLabel();

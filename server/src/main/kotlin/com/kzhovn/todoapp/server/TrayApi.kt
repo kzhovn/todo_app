@@ -1,5 +1,7 @@
 package com.kzhovn.todoapp.server
 
+import com.kzhovn.todoapp.data.resolveEffective
+import com.kzhovn.todoapp.repository.runningWaits
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.quickadd.quickAddTargets
 import com.kzhovn.todoapp.data.TaskType
@@ -46,8 +48,14 @@ data class TrayState(
     val mode: FolderRow? = null,
     val modes: List<FolderRow> = emptyList(),
     // Doing's line under its rows for what it holds below the main list (Labels.doingHeld).
-    val held: String? = null
+    val held: String? = null,
+    // The running wait that ends soonest (Workflows.kt), counted down in the top bar's label: "🧺 32m".
+    val wait: WaitRow? = null
 )
+
+// Its icon is its own or inherited (the laundry project's 🧺), null for the extension's own.
+@Serializable
+data class WaitRow(val id: Long, val title: String, val endsAt: Long, val icon: String? = null)
 
 @Serializable
 data class FolderRow(val id: Long, val title: String, val checklist: Boolean = false, val depth: Int = 0)
@@ -103,7 +111,8 @@ fun trayState(service: TaskService, list: String?): TrayState {
     // The same folders, in the same tree, as the phone's and the web's mode pickers.
     val modes = if (!withList) emptyList() else folderTree(all.filter { it.type == TaskType.FOLDER }).map { (f, depth) -> FolderRow(f.id, f.title, depth = depth) }
     return TrayState(pinned, TrayCounts(doing.size, active.size, allOpen.size), list, rows, focus, service.now(), folders, defaultFolder, mode?.let { FolderRow(it.id, it.title) }, modes,
-        held = if (list == "doing") Labels.doingHeld(doingLists.repeats.size, doingLists.comingUp.size) else null)
+        held = if (list == "doing") Labels.doingHeld(doingLists.repeats.size, doingLists.comingUp.size) else null,
+        wait = runningWaits(all, service.now()).firstOrNull()?.wait?.let { w -> WaitRow(w.id, w.title, w.dueDate!!, resolveEffective(w, byId, emptyMap()).effectiveIcon) })
 }
 
 // Bearer-token protected like /sync, so it's served even where the web pages aren't.
