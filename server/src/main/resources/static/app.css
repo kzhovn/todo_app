@@ -344,7 +344,7 @@ form.inline button { padding: 6px 10px; border: 1px solid var(--border); border-
 .review .sec .cap { font-weight: 400; color: var(--muted); font-size: 12px; }
 .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
 @media (max-width: 700px) { .twocol { grid-template-columns: 1fr; } }
-.hbars { display: grid; grid-template-columns: max-content 1fr 32px; gap: 5px 8px; align-items: center; font-size: 12px; margin-top: 6px; }
+.hbars { display: grid; grid-template-columns: max-content 1fr minmax(32px, max-content); gap: 5px 8px; align-items: center; font-size: 12px; margin-top: 6px; }
 .hbars .lab { color: var(--muted); text-align: right; }
 .hbars .fill { height: 12px; border-radius: 0 3px 3px 0; opacity: .85; }
 .hbars .num { color: var(--muted); }

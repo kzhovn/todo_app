@@ -1,5 +1,7 @@
 package com.kzhovn.todoapp.server.web
 
+import com.kzhovn.todoapp.data.formatDuration
+import com.kzhovn.todoapp.data.calendarMinutes
 import com.kzhovn.todoapp.repository.ContextStates
 import kotlinx.html.noScript
 import com.kzhovn.todoapp.data.scheduleText
@@ -254,12 +256,12 @@ private fun HTML.reviewPage(service: TaskService, zoom: Zoom, end: LocalDate?, e
         a(href = "/tasks/${task.id}?mode=ALL") { +task.title }
         right?.let { span(classes = "age") { +it } }
     }
-    fun FlowContent.hbars(counts: List<Pair<String, Int>>, color: String) = div(classes = "hbars") {
+    fun FlowContent.hbars(counts: List<Pair<String, Int>>, color: String, colors: List<String>? = null, text: ((Int) -> String)? = null) = div(classes = "hbars") {
         val max = counts.maxOf { it.second }.coerceAtLeast(1)
-        counts.forEach { (label, n) ->
+        counts.forEachIndexed { i, (label, n) ->
             span(classes = "lab") { +label }
-            div(classes = "track") { div(classes = "fill") { style = "width: ${n * 100 / max}%; background: $color" } }
-            span(classes = "num") { +n.toString() }
+            div(classes = "track") { div(classes = "fill") { style = "width: ${n * 100 / max}%; background: ${colors?.get(i) ?: color}" } }
+            span(classes = "num") { +(text?.invoke(n) ?: n.toString()) }
         }
     }
     fun FlowContent.section(title: String, caption: String? = null) = div(classes = "sec") {
@@ -304,6 +306,12 @@ private fun HTML.reviewPage(service: TaskService, zoom: Zoom, end: LocalDate?, e
             }
         }
 
+        // Calendar time: hours per shown calendar in the window (calendarMinutes), beside what got done.
+        val calendarTime = calendarMinutes(service.calendar(), service.hiddenCalendars(), page.first, page.end)
+        if (calendarTime.isNotEmpty()) {
+            section(Labels.CALENDAR_TIME, Labels.CALENDAR_TIME_CAPTION)
+            hbars(calendarTime.map { (cal, m) -> cal.name to m }, "var(--accent)", calendarTime.map { calendarColor(service, it.first.id) }, ::formatDuration)
+        }
         if (page.timeToDone.isNotEmpty()) {
             section(Labels.TIME_TO_DONE, Labels.timeToDoneCaption(page.timeToDone.size))
             div(classes = "twocol") {

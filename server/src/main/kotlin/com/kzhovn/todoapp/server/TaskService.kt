@@ -189,7 +189,7 @@ class TaskService(private val store: Store, private val clock: () -> Long = Syst
     // the Event items follow it (planFollowEvents).
     fun setCalendar(data: CalendarData) = store.transaction {
         val old = calendar()
-        val changed = old.calendars != data.calendars || old.events != data.events
+        val changed = old.calendars != data.calendars || old.events != data.events || old.dailyMinutes != data.dailyMinutes
         store.setCalendar(data.copy(version = if (changed) maxOf(clock(), old.version + 1) else old.version))
         // Renamed, so an Event item keeps the short title it was linked with.
         apply(planFollowEvents(tasks(), dependencyEdges(), data.copy(events = events()), clock()))

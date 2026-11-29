@@ -1,5 +1,8 @@
 package com.kzhovn.todoapp.server
 
+import com.kzhovn.todoapp.data.dayStart
+import com.kzhovn.todoapp.data.localDay
+import com.kzhovn.todoapp.data.busyMinutesByDay
 import com.kzhovn.todoapp.data.CalendarData
 import com.kzhovn.todoapp.data.CalendarEvent
 import com.kzhovn.todoapp.data.CalendarInfo
@@ -81,9 +84,15 @@ internal data class GEvent(
 object GoogleCalendarRead {
     private const val DAY = 86_400_000L
 
+    // The live month back and year ahead; once a day also the past year, kept only as daily totals for Review
+    // (added to what's kept, so the history outlasts the year).
     fun readOnce(service: TaskService, api: GoogleCalendarApi) {
         val now = service.now()
-        service.setCalendar(api.read(now - 30 * DAY, now + 365 * DAY))
+        val stored = service.calendar()
+        val today = localDay(now)
+        val (daily, historyDay) = if (stored.historyDay == today.toString()) stored.dailyMinutes to stored.historyDay
+            else (stored.dailyMinutes + busyMinutesByDay(api.read(dayStart(today.minusDays(365)), dayStart(today)).events)) to today.toString()
+        service.setCalendar(api.read(now - 30 * DAY, now + 365 * DAY).copy(dailyMinutes = daily, historyDay = historyDay))
     }
 
     fun start(service: TaskService, api: GoogleCalendarApi) {

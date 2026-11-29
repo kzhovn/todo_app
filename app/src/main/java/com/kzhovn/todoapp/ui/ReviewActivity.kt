@@ -1,5 +1,9 @@
 package com.kzhovn.todoapp.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.kzhovn.todoapp.CalendarCache
+import com.kzhovn.todoapp.data.formatDuration
+import com.kzhovn.todoapp.data.calendarMinutes
 import com.kzhovn.todoapp.data.nearestFolder
 import android.content.Intent
 import android.os.Bundle
@@ -157,6 +161,7 @@ internal fun ReviewScreen(
         }
     }
 
+    val context = LocalContext.current
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().background(LedgerBackground).padding(horizontal = 16.dp)) {
         item(key = "top") {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 16.dp)) {
@@ -209,6 +214,14 @@ internal fun ReviewScreen(
 
             HorizontalDivider(color = LedgerBorder, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
 
+            // Calendar time: hours per shown calendar in the window (calendarMinutes), beside what got done.
+            val calendarTime = remember(page.first, page.end) {
+                calendarMinutes(CalendarCache.data(context), CalendarCache.hidden(context), page.first, page.end)
+            }
+            if (calendarTime.isNotEmpty()) {
+                SectionTitle(Labels.CALENDAR_TIME, Labels.CALENDAR_TIME_CAPTION)
+                HBars(calendarTime.map { (cal, m) -> cal.name to m }, LedgerAccent, calendarTime.map { calendarColor(context, it.first.id) }, ::formatDuration)
+            }
             if (page.timeToDone.isNotEmpty()) {
                 SectionTitle(Labels.TIME_TO_DONE, Labels.timeToDoneCaption(page.timeToDone.size))
                 HBars(bucketCounts(page.timeToDone, DONE_BUCKETS), LedgerAccent)
@@ -285,15 +298,15 @@ private fun SmallLabel(text: String) = Text(text, fontSize = 12.sp, color = Ledg
 
 // Horizontal bars, one per bucket, scaled to the largest.
 @Composable
-private fun HBars(counts: List<Pair<String, Int>>, color: Color) {
+private fun HBars(counts: List<Pair<String, Int>>, color: Color, colors: List<Color>? = null, text: ((Int) -> String)? = null) {
     val max = counts.maxOf { it.second }.coerceAtLeast(1)
-    counts.forEach { (label, n) ->
+    counts.forEachIndexed { i, (label, n) ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
             Text(label, fontSize = 12.sp, color = LedgerMuted, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(96.dp).padding(end = 8.dp))
             Box(Modifier.weight(1f)) {
-                if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / max).height(12.dp).clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(color.copy(alpha = .85f)))
+                if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / max).height(12.dp).clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background((colors?.get(i) ?: color).copy(alpha = .85f)))
             }
-            Text("$n", fontSize = 12.sp, color = LedgerMuted, modifier = Modifier.width(36.dp).padding(start = 6.dp))
+            Text(text?.invoke(n) ?: "$n", fontSize = 12.sp, color = LedgerMuted, maxLines = 1, modifier = Modifier.width(if (text != null) 64.dp else 36.dp).padding(start = 6.dp))
         }
     }
 }

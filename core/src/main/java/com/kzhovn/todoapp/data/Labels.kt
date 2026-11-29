@@ -115,6 +115,9 @@ object Labels {
     const val ADD_RANGE = "Add"
     // The widget's header while its ◎ waits for a row to focus on.
     const val TAP_TO_FOCUS = "Tap a task to focus"
+    // Review's hours in the shown calendars (calendarMinutes).
+    const val CALENDAR_TIME = "Calendar time"
+    const val CALENDAR_TIME_CAPTION = "hours of events · Free, all-day and maybe ones left out"
     const val STARTS = "Starts"
     const val ENDS = "Ends"
     const val START_OF_DAY = "start of day"

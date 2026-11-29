@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.data
 
+import java.time.LocalDate
 import com.kzhovn.todoapp.repository.TaskChanges
 import kotlinx.serialization.Serializable
 
@@ -40,7 +41,10 @@ fun CalendarEvent.renamed(rules: List<EventRename>): CalendarEvent =
 @Serializable
 data class CalendarData(
     val calendars: List<CalendarInfo> = emptyList(), val events: List<CalendarEvent> = emptyList(),
-    val version: Long = 0, val from: Long = 0, val to: Long = 0
+    val version: Long = 0, val from: Long = 0, val to: Long = 0,
+    // Review's calendar time further back than `events` reach: busy minutes per calendar by day ("2026-03-04"),
+    // read from the past year once a day (historyDay: the day it was last read). See busyMinutesByDay.
+    val dailyMinutes: Map<String, Map<String, Int>> = emptyMap(), val historyDay: String? = null
 ) {
     // The calendars shown (Settings → Calendars), and their events, renamed by its rules.
     fun shown(hidden: Set<String>, renames: List<EventRename> = emptyList()): List<CalendarEvent> =
@@ -156,3 +160,31 @@ fun eventWhen(e: CalendarEvent, now: Long): String {
 fun nowNextTail(e: CalendarEvent, now: Long): String =
     (if (e.isMaybe) "${Labels.MAYBE.lowercase()}, " else "") +
         if (e.isOn(now)) "${Labels.NOW_ON}, until ${timeText(e.end)}" else Labels.inMinutes(((e.start - now) / 60_000).toInt())
+
+// Busy minutes per calendar by day: timed events that aren't Free or maybes, split at midnight.
+// ponytail: two events overlapping in one calendar both count; merge intervals if that ever matters.
+fun busyMinutesByDay(events: List<CalendarEvent>): Map<String, Map<String, Int>> {
+    val out = mutableMapOf<String, MutableMap<String, Int>>()
+    events.filter { !it.allDay && it.busy && !it.isMaybe && it.end > it.start }.forEach { e ->
+        var day = localDay(e.start)
+        while (dayStart(day) < e.end) {
+            val minutes = ((minOf(e.end, dayStart(day.plusDays(1))) - maxOf(e.start, dayStart(day))) / 60_000).toInt()
+            if (minutes > 0) out.getOrPut(day.toString()) { mutableMapOf() }.merge(e.calendarId, minutes, Int::plus)
+            day = day.plusDays(1)
+        }
+    }
+    return out
+}
+
+// Review's calendar time over [first, last]: per shown calendar, most first. Days the events still reach come from
+// them, earlier ones from the daily totals kept.
+fun calendarMinutes(data: CalendarData, hidden: Set<String>, first: LocalDate, last: LocalDate): List<Pair<CalendarInfo, Int>> {
+    val live = busyMinutesByDay(data.events)
+    // Its first day may be partial; with no window known, the events are all there is.
+    val liveFrom = if (data.from == 0L) LocalDate.MIN else localDay(data.from).plusDays(1)
+    val total = mutableMapOf<String, Int>()
+    generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.forEach { day ->
+        (if (day >= liveFrom) live[day.toString()] else data.dailyMinutes[day.toString()])?.forEach { (cal, m) -> total.merge(cal, m, Int::plus) }
+    }
+    return total.filterKeys { it !in hidden }.mapNotNull { (id, m) -> data.calendar(id)?.let { it to m } }.sortedByDescending { it.second }
+}
