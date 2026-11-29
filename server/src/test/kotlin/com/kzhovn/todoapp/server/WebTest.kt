@@ -118,7 +118,8 @@ class WebTest {
     fun `the calendar shows due dates, a chip adds starts, and a picked day's quick add is due that day`() = web {
         val today = java.time.LocalDate.now()
         service.create(Task(title = "Renew passport", dueDate = com.kzhovn.todoapp.data.dayStart(today.plusDays(1))))
-        service.create(Task(title = "Plan trip", startDate = com.kzhovn.todoapp.data.dayStart(today.plusDays(2))))
+        // Today: the agenda shows the rest of this month only, so a later day falls out of it near a month's end.
+        service.create(Task(title = "Plan trip", startDate = com.kzhovn.todoapp.data.dayStart(today)))
         assertEquals(HttpStatusCode.OK, client.get("/calendar").status)
         assertEquals(HttpStatusCode.OK, client.get("/static/fullcalendar/index.global.min.js").status)
         val range = "start=${today.minusDays(7)}&end=${today.plusDays(30)}"
