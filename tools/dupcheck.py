@@ -15,7 +15,9 @@ CALLBACKS = {"onCreate", "onResume", "onPause", "onDestroy", "main", "onReceive"
              "onAvailable", "onLost", "onMessageReceived", "onMessageUpdate", "onMessageDelete",
              "onMessageReactionAdd", "onMessageReactionRemove"}
 # Styled by name by the platform, not by our code (St's placeholder text in an entry).
-PLATFORM_CLASSES = {"hint-text"}
+PLATFORM_CLASSES = {"hint-text", "removed"}  # removed: a template review's tag, built as "review-tag $tag"
+# Classes added by name at runtime: FullCalendar's own, and the calendar entries' "k-" + kind.
+PLATFORM_PREFIXES = ("fc-", "k-")
 
 
 def kotlin(pattern):
@@ -55,7 +57,7 @@ def unused_css(css, sources):
     rules = re.sub(r"/\*.*?\*/", "", open(css).read(), flags=re.S)
     text = "\n".join(open(f).read() for f in sources)
     return [f"{os.path.basename(css)}: .{c}" for c in sorted(set(re.findall(r"\.([a-zA-Z][\w-]*)", rules)))
-            if c not in PLATFORM_CLASSES and not re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", text)]
+            if c not in PLATFORM_CLASSES and not c.startswith(PLATFORM_PREFIXES) and not re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", text)]
 
 
 sections = {

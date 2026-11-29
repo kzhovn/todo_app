@@ -37,6 +37,10 @@ data class HeldRange(val from: Long, val until: Long, val on: Boolean = false)
 // Held by hand, else by a range running now (overlapping, the one that started last), else null: its own rule.
 fun TaskContext.heldAt(now: Long): Boolean? = forced ?: rangeAt(now)?.on
 
+// The ranges an editor saves: ended ones dropped, a filter-only context's only Off (On means nothing for it), by start.
+fun keptRanges(ranges: List<HeldRange>, type: ContextType, now: Long): List<HeldRange> =
+    ranges.filter { it.until > it.from && it.until > now }.map { if (type == ContextType.LABEL) it.copy(on = false) else it }.sortedBy { it.from }
+
 fun TaskContext.rangeAt(now: Long): HeldRange? = heldRanges.filter { now >= it.from && now < it.until }.maxByOrNull { it.from }
 
 // "Dec 21 – Jan 2", "Dec 4, 5:00 PM – Dec 7, 9:00 AM", "Dec 4, 1:00 PM – 5:00 PM": a time only where one was set,

@@ -8,6 +8,7 @@ import com.kzhovn.todoapp.repository.ContextStates
 import com.kzhovn.todoapp.CalendarCache
 import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.forcedChoices
+import com.kzhovn.todoapp.data.keptRanges
 import com.kzhovn.todoapp.ui.HeldRangeSheet
 import com.kzhovn.todoapp.data.scheduleText
 import com.kzhovn.todoapp.data.rangeText
@@ -328,7 +329,7 @@ class ContextsActivity : ComponentActivity() {
                                     titleWords = titleWords.trim().takeIf { it.isNotEmpty() && type == ContextType.EVENTS },
                                     busyOnly = type != ContextType.EVENTS || busyOnly,
                                     offWhile = offWhile,
-                                    heldRanges = heldRanges.filter { it.until > System.currentTimeMillis() }.map { if (type == ContextType.LABEL) it.copy(on = false) else it },
+                                    heldRanges = keptRanges(heldRanges, type, System.currentTimeMillis()),
                                     isCurrentlySatisfied = if (editingContextId != null) {
                                         editingIsCurrentlySatisfied
                                     } else {

@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.server.web
 
+import com.kzhovn.todoapp.data.keptRanges
 import com.kzhovn.todoapp.data.formatDuration
 import com.kzhovn.todoapp.data.calendarMinutes
 import com.kzhovn.todoapp.repository.ContextStates
@@ -427,12 +428,12 @@ private fun parseContextForm(p: Parameters): ContextForm {
         titleWords = p["words"]?.trim()?.takeIf { it.isNotEmpty() && type == ContextType.EVENTS },
         busyOnly = type != ContextType.EVENTS || p["busyOnly"] != null,
         offWhile = p.getAll("offWhile").orEmpty().mapNotNull { it.toLongOrNull() },
-        // "from,until,1" (1: On) per range, written by app.js; ended ones and On for a filter-only one go.
-        heldRanges = p.getAll("range").orEmpty().mapNotNull { v ->
+        // "from,until,1" (1: On) per range, written by app.js.
+        heldRanges = keptRanges(p.getAll("range").orEmpty().mapNotNull { v ->
             v.split(",").takeIf { it.size == 3 }?.let { (from, until, on) ->
-                HeldRange(from.toLongOrNull() ?: return@mapNotNull null, until.toLongOrNull() ?: return@mapNotNull null, on == "1" && type != ContextType.LABEL)
+                HeldRange(from.toLongOrNull() ?: return@mapNotNull null, until.toLongOrNull() ?: return@mapNotNull null, on == "1")
             }
-        }.filter { it.until > it.from && it.until > System.currentTimeMillis() }.sortedBy { it.from }
+        }, type, System.currentTimeMillis())
     )
     return ContextForm(context, windows)
 }
