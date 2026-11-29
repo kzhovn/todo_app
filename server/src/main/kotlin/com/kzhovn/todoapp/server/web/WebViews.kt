@@ -1,6 +1,10 @@
 package com.kzhovn.todoapp.server.web
 
-import com.kzhovn.todoapp.data.linkSegments
+import kotlinx.html.unsafe
+import com.kzhovn.todoapp.data.NoteMarkdown
+import org.commonmark.node.Link
+import org.commonmark.renderer.html.AttributeProvider
+import org.commonmark.renderer.html.HtmlRenderer
 import com.kzhovn.todoapp.data.laterText
 import com.kzhovn.todoapp.data.waitingBlocks
 import com.kzhovn.todoapp.data.timeLeft
@@ -551,10 +555,13 @@ internal fun FlowContent.dueTail(due: ShownDue, status: DueStatus, now: Long) = 
     +" · ${dueText(due, now)}"
 }
 
-// A note's text with its links opening in a new tab (trailing punctuation isn't part of the link).
-internal fun FlowContent.linkified(text: String) = linkSegments(text).forEach { (part, isLink) ->
-    if (isLink) a(href = part) { target = "_blank"; rel = "noopener"; +part } else +part
-}
+// A note, its Markdown rendered (NoteMarkdown): raw HTML escaped, unsafe links dropped, a single line break kept as
+// one (as typed), links opening in a new tab.
+private val noteRenderer = HtmlRenderer.builder().escapeHtml(true).sanitizeUrls(true).softbreak("<br>")
+    .attributeProviderFactory { AttributeProvider { node, _, attrs -> if (node is Link) { attrs["target"] = "_blank"; attrs["rel"] = "noopener" } } }
+    .build()
+
+internal fun HTMLTag.noteMarkdown(text: String) = unsafe { +noteRenderer.render(NoteMarkdown.parse(text)) }
 
 // A row menu's dates: a Snooze | Due switch (radios, app.css shows the side picked) over that side's tiles, each saying
 // where it lands, then Pick… (the date and time fields) and After… / Before… (today's and tomorrow's events), fetched

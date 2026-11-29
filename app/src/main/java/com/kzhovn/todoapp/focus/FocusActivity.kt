@@ -3,7 +3,7 @@ package com.kzhovn.todoapp.focus
 import com.kzhovn.todoapp.data.DueDates
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kzhovn.todoapp.ui.theme.LedgerSearchBackground
-import com.kzhovn.todoapp.ui.linkified
+import com.kzhovn.todoapp.ui.renderNote
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -206,7 +206,7 @@ class FocusActivity : ComponentActivity() {
                             // The note: what to ask, the number to call. Links open.
                             t.notes?.takeIf { it.isNotBlank() }?.let { notes ->
                                 Text(
-                                    linkified(notes), fontSize = 15.sp, lineHeight = 21.sp, color = LedgerInk,
+                                    renderNote(notes).text, fontSize = 15.sp, lineHeight = 21.sp, color = LedgerInk,
                                     modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())
                                         .background(LedgerSearchBackground, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
                                 )

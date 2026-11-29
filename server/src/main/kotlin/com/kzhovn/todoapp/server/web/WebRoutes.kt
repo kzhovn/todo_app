@@ -167,6 +167,11 @@ fun Route.webRoutes(service: TaskService) {
         if (call.request.queryParameters["refresh"] != null) call.response.header("HX-Refresh", "true")
         call.respondText(createHTML().div { pinControl(task, !pinned) }.removePrefix("<div>").removeSuffix("</div>"), ContentType.Text.Html)
     }
+    // A note's preview after an edit (app.js), rendered as on the page (noteMarkdown).
+    post("/notes/render") {
+        val text = call.receiveParameters()["text"].orEmpty()
+        call.respondText(createHTML().div { noteMarkdown(text) }.removePrefix("<div>").removeSuffix("</div>"), ContentType.Text.Html)
+    }
     post("/tasks/{id}/skip") { call.taskId()?.let(service::skip); call.respondList(service, call.mode()) }
     post("/tasks/{id}/star") { call.taskId()?.let(service::toggleStar); call.respondList(service, call.mode()) }
     // A row menu's Snooze and Due tiles (?until= / ?on= a choice, or "none" for No due), or Pick…'s form (date, time).

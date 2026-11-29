@@ -210,7 +210,7 @@ class WebEditorTest {
         })
         assertEquals("Ask about the fee\nRef 4417, see https://bank.example/help.", service.get(task.id)!!.notes)
         val editor = client.get("/tasks/${task.id}?mode=DOING").bodyAsText()
-        assertTrue(editor.contains("<a href=\"https://bank.example/help\" target=\"_blank\" rel=\"noopener\">"))
+        assertTrue(Regex("<a [^>]*href=\"https://bank.example/help\"[^>]*>").find(editor)!!.value.contains("target=\"_blank\""))
         assertTrue(client.get("/doing").bodyAsText().contains("has-notes"))
         assertTrue(client.get("/list/doing?q=4417").bodyAsText().contains("notes-line\">Ref 4417"))
         // Cleared: gone, not an empty string.

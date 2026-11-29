@@ -432,7 +432,7 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .notes { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); padding: 6px 10px 8px; }
 .title-card:not(:focus-within) .notes:has(.notes-input:placeholder-shown):not(:has(.notes-preview)) { display: none; }
 .notes-input { display: block; width: 100%; border: 0 !important; background: none !important; padding: 0 !important; font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink); resize: none; field-sizing: content; min-height: 1.45em; outline: none; }
-.notes-preview { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.notes-preview { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; cursor: text; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .notes-preview a { color: var(--accent); }
 .notes .more { font-size: 13px; color: var(--accent); cursor: pointer; }
 .notes:has(.notes-preview):not(.editing) .notes-input, .notes.editing .notes-preview, .notes.editing .more { display: none; }
@@ -681,7 +681,7 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 /* A task with a note: a small mark after its title; search shows the line it matched. */
 .has-notes { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--muted); }
 .has-notes .icon { width: 14px; height: 14px; }
-.focus-notes { width: min(520px, 100%); max-height: 40vh; overflow-y: auto; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.focus-notes { width: min(520px, 100%); max-height: 40vh; overflow-y: auto; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); text-align: left; overflow-wrap: anywhere; line-height: 1.5; }
 .focus-notes a { color: var(--accent); }
 /* The editor's default button for Enter (see Editor.kt): there, but not seen. */
 .default-submit { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
@@ -819,3 +819,10 @@ body.selecting #list .row:not([data-type="TASK"], [data-type="CHECKLIST"]), body
 .range-grid button.on { background: var(--accent); color: #fff; }
 .range-ends { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .range-ends .range-add { align-self: flex-start; background: var(--accent); color: #fff; border-radius: 6px; padding: 4px 14px; }
+
+/* A note's Markdown (noteMarkdown): blocks tight, as the plain note was. */
+:is(.notes-preview, .focus-notes) :is(p, ul, ol, h1, h2, h3, h4, h5, h6, pre, blockquote) { margin: 0 0 6px; }
+:is(.notes-preview, .focus-notes) > :last-child { margin-bottom: 0; }
+:is(.notes-preview, .focus-notes) :is(ul, ol) { padding-left: 20px; }
+:is(.notes-preview, .focus-notes) :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; }
+:is(.notes-preview, .focus-notes) code { font-size: .92em; background: var(--tile); border-radius: 3px; padding: 0 3px; }

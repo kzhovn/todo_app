@@ -146,7 +146,7 @@ fun DIV.focusBody(service: TaskService, session: Task, folded: Set<Long> = empty
     h1(classes = "focus-title") { +session.title }
     service.effectiveDueDate(session)?.let { p(classes = "focus-sub") { +dueText(it, service.now()) } }
     // The note: what to ask, the number to call.
-    session.notes?.takeIf { it.isNotBlank() }?.let { div(classes = "focus-notes") { linkified(it) } }
+    session.notes?.takeIf { it.isNotBlank() }?.let { div(classes = "focus-notes") { noteMarkdown(it) } }
     // A checklist: its items, big, to tick off one by one, under their sections (folded as in the editor).
     if (session.type == TaskType.CHECKLIST) div(classes = "focus-items") {
         checklistGroups(session.id, all).forEach { (section, items) ->

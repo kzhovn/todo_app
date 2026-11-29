@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.longClick
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.AccountTree
 import com.kzhovn.todoapp.data.Task
@@ -132,6 +133,14 @@ class ScreenshotRender {
             }
         }
         draw(compose.activity.window.decorView, "snooze-menu")
+    }
+
+    @Test
+    fun noteMarkdown() {
+        if (dir == null) return
+        val note = "## Bring\n**two photos** and the *old* passport\n- form DS-82\n- check https://travel.state.gov\n  - fees: `$130`\n\n1. book\n2. go"
+        compose.setContent { LedgerTheme { Column(Modifier.width(360.dp).padding(12.dp)) { androidx.compose.material3.Text(renderNote(note).text, fontSize = 14.sp, lineHeight = 20.sp) } } }
+        draw(compose.activity.window.decorView, "note-markdown")
     }
 
     @Test

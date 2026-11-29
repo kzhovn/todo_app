@@ -1,6 +1,5 @@
 package com.kzhovn.todoapp.ui
 
-import com.kzhovn.todoapp.data.linkSegments
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -23,31 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
 import com.kzhovn.todoapp.ui.theme.LedgerBorder
 import com.kzhovn.todoapp.ui.theme.LedgerInk
 import com.kzhovn.todoapp.ui.theme.LedgerMuted
-
-// A note's text with its links tappable (see linkSegments).
-fun linkified(text: String): AnnotatedString = buildAnnotatedString {
-    linkSegments(text).forEach { (part, isLink) ->
-        if (isLink) withLink(LinkAnnotation.Url(part, TextLinkStyles(SpanStyle(color = LedgerAccent, textDecoration = TextDecoration.Underline)))) { append(part) }
-        else append(part)
-    }
-}
 
 // The task's note, inside the title box: collapsed to two lines, tap for all of it, editable. With no
 // note it only appears while the title is being edited, as a faint "Notes" line.
@@ -63,9 +47,10 @@ internal fun NotesArea(notes: String, titleFocused: Boolean, onChange: (String?)
     if (notes.isNotBlank() && !editing) {
         var overflows by remember { mutableStateOf(false) }
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        val rendered = remember(notes) { renderNote(notes) }
         Column(padding.clickable { tappedAt = null; editing = true }) {
             Text(
-                linkified(notes), style = NoteStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                rendered.text, style = NoteStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { layout = it; overflows = it.hasVisualOverflow },
                 modifier = Modifier.pointerInput(notes) {
                     detectTapGestures { pos ->
@@ -74,10 +59,8 @@ internal fun NotesArea(notes: String, titleFocused: Boolean, onChange: (String?)
                         val line = l.getLineForOffset(at)
                         // On the text itself, not the space beside a line; a link opens instead.
                         val onText = pos.y in l.getLineTop(line)..l.getLineBottom(line) && pos.x in l.getLineLeft(line)..l.getLineRight(line)
-                        var start = 0
-                        val onLink = linkSegments(notes).any { (part, isLink) -> (isLink && at in start until start + part.length).also { start += part.length } }
-                        if (onText && onLink) return@detectTapGestures
-                        tappedAt = at.takeIf { onText }
+                        if (onText && rendered.isLink(at)) return@detectTapGestures
+                        tappedAt = rendered.rawOffset(at).takeIf { onText }
                         editing = true
                     }
                 }

@@ -197,6 +197,16 @@ class WebTest {
     }
 
     @Test
+    fun `a note's Markdown is rendered, raw HTML escaped and links opening in a new tab`() = web {
+        val task = service.create(Task(title = "Renew passport", notes = "**two photos** https://example.com\n- form\n\n<script>x</script>"))
+        val page = client.get("/tasks/${task.id}?mode=ALL").bodyAsText()
+        assertTrue(page.contains("<strong>two photos</strong>") && page.contains("<li>form"))
+        assertTrue(page.contains("&lt;script&gt;") && !page.contains("<script>x"))
+        assertTrue(Regex("<a [^>]*href=\"https://example.com\"[^>]*>").find(page)!!.value.contains("target=\"_blank\""))
+        assertTrue(client.submitForm("/notes/render", parameters { append("text", "*old*") }).bodyAsText().contains("<em>old</em>"))
+    }
+
+    @Test
     fun `outliner moves tasks like the phone's outliner`() = web {
         val folder = service.create(Task(type = TaskType.FOLDER, title = "Work"))
         val a = service.create(Task(title = "A", parentId = folder.id))

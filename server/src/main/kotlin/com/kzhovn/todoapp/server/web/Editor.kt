@@ -153,7 +153,7 @@ private fun dateAndTime(millis: Long): Pair<String, String> = zoned(millis).let 
 // A note, collapsed (5 lines; 2 on a phone's screen) with links that open; clicking it edits the whole
 // note (app.js). With no note it's only shown while the title card is being edited (CSS).
 private fun FlowContent.notesField(notes: String?) = div(classes = "notes") {
-    if (!notes.isNullOrBlank()) div(classes = "notes-preview") { linkified(notes) }
+    if (!notes.isNullOrBlank()) div(classes = "notes-preview") { noteMarkdown(notes) }
     textArea(classes = "notes-input") { name = "notes"; rows = "1"; placeholder = "Notes"; +notes.orEmpty() }
 }
 
