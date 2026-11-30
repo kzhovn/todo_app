@@ -1,5 +1,6 @@
 package com.kzhovn.todoapp.recurrence
 
+import com.kzhovn.todoapp.data.Labels
 import com.kzhovn.todoapp.data.RecurrenceType
 import com.kzhovn.todoapp.data.Task
 import com.kzhovn.todoapp.data.dayStart
@@ -24,9 +25,10 @@ data class RecurrenceSelection(
     val unit: RecurrenceUnit = RecurrenceUnit.DAY,
     val weekdaysMask: Int = 0,
     // Monthly: on the nth weekday (1..4, or -1 for the last; weekday Su=0..Sa=6). Null: on the
-    // start date's day of the month.
+    // start date's day of the month, or monthDay's (1..31, or -1 for the last) when one is picked.
     val monthlyNth: Int? = null,
     val monthlyWeekday: Int = 6,
+    val monthDay: Int? = null,
     // Ends (schedules only): after this day (local midnight), or after this many more instances,
     // counting the current one.
     val until: Long? = null,
@@ -63,6 +65,7 @@ fun RecurrenceSelection.toTaskFields(): Pair<RecurrenceType?, String?> = when (p
         if (n > 1) parts += "INTERVAL=$n"
         if (unit == RecurrenceUnit.WEEK && weekdaysMask != 0) parts += "BYDAY=${weekdaysMaskToByDay(weekdaysMask)}"
         if (unit == RecurrenceUnit.MONTH && monthlyNth != null) parts += "BYDAY=$monthlyNth${WEEKDAY_CODES[monthlyWeekday]}"
+        else if (unit == RecurrenceUnit.MONTH && monthDay != null) parts += "BYMONTHDAY=$monthDay"
         until?.let { parts += "UNTIL=${untilToRule(it)}" }
         count?.let { parts += "COUNT=$it" }
         RecurrenceType.RRULE to parts.joinToString(";")
@@ -102,6 +105,7 @@ fun recurrenceSelectionFromTask(recurrenceType: RecurrenceType?, recurrenceRule:
                 weekdaysMask = if (unit == RecurrenceUnit.WEEK) byDay.fold(0) { mask, d -> mask or (1 shl d.weekday.ordinal) } else 0,
                 monthlyNth = nth?.pos,
                 monthlyWeekday = nth?.weekday?.ordinal ?: 6,
+                monthDay = rule.getByPart(RecurrenceRule.Part.BYMONTHDAY)?.singleOrNull()?.takeIf { unit == RecurrenceUnit.MONTH && nth == null },
                 until = rule.until?.let(::untilDay),
                 count = rule.count
             )
@@ -125,7 +129,12 @@ fun recurrencePresets(anchor: Long): List<Pair<String, RecurrenceSelection>> {
 val WEEKDAY_NAMES = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 val NTH_NAMES = listOf(1 to "first", 2 to "second", 3 to "third", 4 to "fourth", -1 to "last")
 
-fun ordinal(n: Int): String = "$n" + if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+// A monthly repeat's day choices: the start's own day first (null: no BYMONTHDAY, so presets still match), then
+// every other day and the last.
+fun monthDayChoices(anchorDay: Int): List<Pair<Int?, String>> =
+    listOf<Pair<Int?, String>>(null to ordinal(anchorDay)) + ((1..31) - anchorDay).map { it to ordinal(it) } + (-1 to Labels.LAST_DAY)
+
+fun ordinal(n: Int): String ="$n" + if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
 // The repeat fields to save from the editor's picker. The picker only knows simple rules, so one it shows
 // approximately (an imported rule) is kept exactly as it was unless the picker was actually changed.

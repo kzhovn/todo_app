@@ -488,6 +488,7 @@ private fun parseRecurrence(p: Parameters): RecurrenceSelection {
                 RecurrencePreset.CALENDAR, n, unit, mask,
                 monthlyNth = nth,
                 monthlyWeekday = if (nth == null) 6 else p["mwd"]?.toIntOrNull()?.coerceIn(0, 6) ?: 6,
+                monthDay = if (unit == RecurrenceUnit.MONTH && nth == null) p["mday"]?.toIntOrNull()?.takeIf { it in 1..31 || it == -1 } else null,
                 until = if (p["ends"] == "until") dateTime(p["until"], null) else null,
                 count = if (p["ends"] == "count") p["count"]?.toIntOrNull()?.coerceIn(1, 999) else null
             )

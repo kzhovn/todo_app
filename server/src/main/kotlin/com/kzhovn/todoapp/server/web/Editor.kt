@@ -8,7 +8,7 @@ import com.kzhovn.todoapp.data.isTimedWait
 import com.kzhovn.todoapp.repository.stepAfter
 import com.kzhovn.todoapp.data.reminderSummary
 import com.kzhovn.todoapp.data.beforeDueText
-import com.kzhovn.todoapp.recurrence.ordinal
+import com.kzhovn.todoapp.recurrence.monthDayChoices
 import com.kzhovn.todoapp.recurrence.WEEKDAY_NAMES
 import com.kzhovn.todoapp.recurrence.NTH_NAMES
 import com.kzhovn.todoapp.recurrence.recurrencePresets
@@ -127,7 +127,7 @@ internal data class EditorView(
 private fun presetFields(r: RecurrenceSelection): String = buildJsonObject {
     put("repeat", r.preset.name); put("n", r.n.toString()); put("unit", r.unit.name)
     putJsonArray("wd") { (0..6).filter { r.weekdaysMask and (1 shl it) != 0 }.forEach { add(it.toString()) } }
-    put("monthly", if (r.monthlyNth == null) "day" else "nth"); put("ends", "never")
+    put("monthly", if (r.monthlyNth == null) "day" else "nth"); put("mday", r.monthDay?.toString().orEmpty()); put("ends", "never")
 }.toString()
 
 // "Next: Sat Oct 3 · Sat Nov 7 · Sat Dec 5"; re-rendered (hx) on every change in the popover. It
@@ -340,7 +340,11 @@ private fun FlowContent.editorPanel(service: TaskService, v: EditorView) {
                         }
                         div(classes = "rep-month") {
                             val day = localDay(anchor).dayOfMonth
-                            label { radioInput(name = "monthly") { value = "day"; checked = r.monthlyNth == null }; +"On the ${ordinal(day)}" }
+                            label {
+                                radioInput(name = "monthly") { value = "day"; checked = r.monthlyNth == null }; +"On the "
+                                // The start's own day is "": no BYMONTHDAY, as the phone's sheet (monthDayChoices).
+                                select { name = "mday"; monthDayChoices(day).forEach { (d, name) -> option { value = d?.toString().orEmpty(); selected = r.monthDay.takeIf { it != day } == d; +name } } }
+                            }
                             label {
                                 radioInput(name = "monthly") { value = "nth"; checked = r.monthlyNth != null }; +"On the "
                                 select { name = "nth"; NTH_NAMES.forEach { (n, name) -> option { value = n.toString(); selected = (r.monthlyNth ?: 1) == n; +name } } }

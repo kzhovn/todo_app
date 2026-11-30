@@ -6,6 +6,7 @@ import com.kzhovn.todoapp.recurrence.WEEKDAYS_MASK
 import com.kzhovn.todoapp.recurrence.RecurrencePreset
 import com.kzhovn.todoapp.recurrence.RecurrenceSelection
 import com.kzhovn.todoapp.recurrence.RecurrenceUnit
+import com.kzhovn.todoapp.recurrence.ordinal
 
 // The editor's user-facing names, shared by the phone app and the web app so they always match.
 object Labels {
@@ -449,7 +450,9 @@ object Labels {
     // Monday first, like both apps' day pickers; bits are Su=0..Sa=6.
     val WEEKDAYS = listOf(1 to "Mo", 2 to "Tu", 3 to "We", 4 to "Th", 5 to "Fr", 6 to "Sa", 0 to "Su")
 
-    // The Repeat pill's text: "Every weekday", "Every 2 weeks · Mo Th", "Every month · first Sat",
+    const val LAST_DAY = "last day"
+
+    // The Repeat pill's text:"Every weekday", "Every 2 weeks · Mo Th", "Every month · first Sat",
     // "3 days after completion", with any end: "· until Dec 31", "· 10 times".
     fun repeat(selection: RecurrenceSelection): String? = when (selection.preset) {
         RecurrencePreset.NONE -> null
@@ -463,6 +466,8 @@ object Labels {
                 selection.unit == RecurrenceUnit.WEEK && days.isNotEmpty() -> "$every · $days"
                 selection.unit == RecurrenceUnit.MONTH && selection.monthlyNth != null ->
                     "$every · ${NTH_NAMES.first { it.first == selection.monthlyNth }.second} ${WEEKDAY_NAMES[selection.monthlyWeekday]}"
+                selection.unit == RecurrenceUnit.MONTH && selection.monthDay != null ->
+                    "$every · " + if (selection.monthDay == -1) LAST_DAY else "the ${ordinal(selection.monthDay)}"
                 else -> every
             }
             val ends = selection.until?.let { " · until " + monthDay(it) }

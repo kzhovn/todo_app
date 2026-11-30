@@ -51,7 +51,7 @@ import com.kzhovn.todoapp.recurrence.RecurrencePreset
 import com.kzhovn.todoapp.recurrence.RecurrenceSelection
 import com.kzhovn.todoapp.recurrence.RecurrenceUnit
 import com.kzhovn.todoapp.recurrence.WEEKDAY_NAMES
-import com.kzhovn.todoapp.recurrence.ordinal
+import com.kzhovn.todoapp.recurrence.monthDayChoices
 import com.kzhovn.todoapp.recurrence.recurrencePresets
 import com.kzhovn.todoapp.recurrence.toTaskFields
 import com.kzhovn.todoapp.ui.theme.LedgerAccent
@@ -151,8 +151,12 @@ private fun Builder(s: RecurrenceSelection, anchor: Long, onChange: (RecurrenceS
     if (schedule && s.unit == RecurrenceUnit.WEEK) Box(Modifier.padding(horizontal = 16.dp)) { DayOfWeekToggle(s.weekdaysMask) { onChange(s.copy(weekdaysMask = it)) } }
     if (schedule && s.unit == RecurrenceUnit.MONTH) {
         val dayOfMonth = Calendar.getInstance().apply { timeInMillis = anchor }.get(Calendar.DAY_OF_MONTH)
-        RadioRow(s.monthlyNth == null, { onChange(s.copy(monthlyNth = null)) }) { Text("On the ${ordinal(dayOfMonth)}", fontSize = 14.sp, color = LedgerInk) }
-        RadioRow(s.monthlyNth != null, { if (s.monthlyNth == null) onChange(s.copy(monthlyNth = 1)) }) {
+        RadioRow(s.monthlyNth == null, { onChange(s.copy(monthlyNth = null, monthDay = s.monthDay.takeIf { it != dayOfMonth })) }) {
+            Text("On the", fontSize = 14.sp, color = LedgerInk)
+            Spacer(Modifier.width(8.dp))
+            Choice(monthDayChoices(dayOfMonth), s.monthDay.takeIf { it != dayOfMonth }) { onChange(s.copy(monthlyNth = null, monthDay = it)) }
+        }
+        RadioRow(s.monthlyNth != null, { if (s.monthlyNth == null) onChange(s.copy(monthlyNth = 1, monthDay = null)) }) {
             Text("On the", fontSize = 14.sp, color = LedgerInk)
             Spacer(Modifier.width(8.dp))
             Choice(NTH_NAMES, s.monthlyNth ?: 1) { onChange(s.copy(monthlyNth = it)) }

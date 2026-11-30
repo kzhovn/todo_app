@@ -113,10 +113,22 @@ class RecurrencePresetTest {
         listOf(
             RecurrenceSelection(RecurrencePreset.CALENDAR, n = 2, unit = RecurrenceUnit.WEEK, weekdaysMask = 0b0101010),
             RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.MONTH, monthlyNth = -1, monthlyWeekday = 5, count = 4),
+            RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.MONTH, monthDay = 1),
+            RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.MONTH, monthDay = -1),
             RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.DAY, until = com.kzhovn.todoapp.data.dayStart(java.time.LocalDate.of(2026, 12, 31))),
         ).forEach { picked ->
             val (type, rule) = picked.toTaskFields()
             assertEquals(picked, recurrenceSelectionFromTask(type, rule))
         }
+    }
+
+    @Test
+    fun `a monthly repeat on a picked day lands on that day, not the start's`() {
+        val start = com.kzhovn.todoapp.data.dayStart(java.time.LocalDate.of(2026, 10, 19))
+        val (type, rule) = RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.MONTH, monthDay = 1).toTaskFields()
+        assertEquals("FREQ=MONTHLY;BYMONTHDAY=1", rule)
+        val next = RecurrenceEngine.preview(type!!, rule!!, start, start).map { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        assertEquals(java.time.LocalDate.of(2026, 11, 1), next.first { it.dayOfMonth == 1 })
+        assertEquals("Every month · last day", com.kzhovn.todoapp.data.Labels.repeat(RecurrenceSelection(RecurrencePreset.CALENDAR, unit = RecurrenceUnit.MONTH, monthDay = -1)))
     }
 }
