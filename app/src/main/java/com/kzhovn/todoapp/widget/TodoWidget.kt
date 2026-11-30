@@ -236,10 +236,11 @@ class TodoWidget : GlanceAppWidget() {
                     fun List<WidgetTaskRow>.entries(): List<Pair<Long, Any>> = flatMap { row ->
                         listOf(row.id to row) + if (row.id.toString() in expanded) row.children.map { -it.id to (row to it) } else emptyList()
                     }
-                    // Doing's sections below the line, once it's open, each under its name; heading ids sit
-                    // just above the line's, clear of any task's.
+                    // Doing's sections below the line, once it's open, each under its name. Heading ids sit just
+                    // above Glance's reserved range (ids ≤ -2^62 throw, which shows "Can't show content"), clear of
+                    // any task's or negated child's.
                     val heldEntries = if (!heldOpen) emptyList() else heldSections.flatMapIndexed { i, (name, sectionRows) ->
-                        listOf<Pair<Long, Any>>(Long.MIN_VALUE + 1 + i to name) + sectionRows.entries()
+                        listOf<Pair<Long, Any>>(Long.MIN_VALUE / 2 + 1 + i to name) + sectionRows.entries()
                     }
                     LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                         val row: @androidx.compose.runtime.Composable (Any) -> Unit = { entry ->
