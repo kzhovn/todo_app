@@ -7,6 +7,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Only propose versions at least a week old: most malicious releases are caught and pulled within days.
+    cooldown:
+      default-days: 7
     groups:
       patch:
         update-types: ["patch"]
