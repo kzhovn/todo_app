@@ -87,10 +87,10 @@ fun main() {
                 this.keyStorePath = File(keystorePath)
             }
         }
-    }) { api(store, apiToken, service, webEnabled, dev) }.start(wait = true)
+    }) { api(store, apiToken, service, webEnabled, dev, mcpToken = env["MCP_TOKEN"]) }.start(wait = true)
 }
 
-fun Application.api(store: Store, apiToken: String, service: TaskService = TaskService(store), webEnabled: Boolean = false, dev: DevNotes = DevNotes(store)) {
+fun Application.api(store: Store, apiToken: String, service: TaskService = TaskService(store), webEnabled: Boolean = false, dev: DevNotes = DevNotes(store), mcpToken: String? = null) {
     install(ContentNegotiation) { json(SyncJson) }
     // Only this site's own scripts may run (no inline script), it can't be framed by other sites, and
     // browsers are told to stay on https.
@@ -110,8 +110,11 @@ fun Application.api(store: Store, apiToken: String, service: TaskService = TaskS
             }
         }
     }
-    val expected = "Bearer $apiToken".toByteArray()
-    val hasToken = { ctx: RoutingContext -> MessageDigest.isEqual(ctx.call.request.headers["Authorization"].orEmpty().toByteArray(), expected) }
+    fun bearer(token: String): (RoutingContext) -> Boolean {
+        val expected = "Bearer $token".toByteArray()
+        return { ctx -> MessageDigest.isEqual(ctx.call.request.headers["Authorization"].orEmpty().toByteArray(), expected) }
+    }
+    val hasToken = bearer(apiToken)
     routing {
         if (webEnabled) webRoutes(service)
         post("/sync") {
@@ -120,5 +123,7 @@ fun Application.api(store: Store, apiToken: String, service: TaskService = TaskS
         }
         trayRoutes(service, hasToken)
         devRoutes(dev, hasToken)
+        // AI assistants get their own token (it sits in their accounts' settings), so it can be changed alone.
+        mcpToken?.let { mcpRoutes(service, bearer(it)) }
     }
 }

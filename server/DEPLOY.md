@@ -111,8 +111,8 @@ Then write `/etc/caddy/Caddyfile`. With a bare IP address:
 			profile shortlived
 		}
 	}
-	# The web app's login; sync and the top bar's API carry the API token instead.
-	@web not path /sync /api/*
+	# The web app's login; sync, the top bar's API and AI assistants (/mcp) carry tokens instead.
+	@web not path /sync /api/* /static/* /mcp
 	basic_auth @web {
 		<USER> <HASH>
 	}
@@ -197,6 +197,24 @@ calendar, share it with this one.
 
 The journal says `Google Calendar on`. `Google Calendar read failed: HTTP 403` means the token is the old
 one, without Calendar; `HTTP 403 … has not been used` means the API isn't enabled yet.
+
+## 9. AI assistants (optional)
+
+Claude (web, desktop, phone, Claude Code) and other MCP clients can add tasks to Raspberry, search it and read
+Doing, through `/mcp`. It has its own token, so it can be changed without re-pairing the phone and the top bar.
+
+1. `openssl rand -hex 32`, put it in `/etc/todo-server.env` as `MCP_TOKEN=...`, and restart. Without it
+   there's no `/mcp`.
+2. Make sure `/mcp` is in the Caddyfile's `@web not path` line (section 4), then `sudo systemctl reload caddy`.
+3. **claude.ai** (covers the phone app too): Settings → Connectors → Add custom connector, URL
+   `https://<IP>/mcp`, and a header `Authorization: Bearer <MCP_TOKEN>`.
+4. **Claude Code:**
+
+   ```bash
+   claude mcp add --transport http --scope user raspberry https://<IP>/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+   ```
+
+Past 30 adds an hour it stops and has the assistant ask before adding more.
 
 ## Updating
 
